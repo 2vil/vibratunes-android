@@ -486,7 +486,8 @@ interface DatabaseDao {
     )
     fun downloadCount(videoIds: List<String>): Flow<DownloadCount>
 
-    @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList) LIMIT 1000")
+    // No LIMIT: a kept playlist past 1000 songs showed 1000 picked in table order (#69).
+    @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList)")
     suspend fun getSongByListVideoIdFull(primaryKeyList: List<String>): List<SongEntity>
 
     @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList) LIMIT 50 OFFSET :offset")

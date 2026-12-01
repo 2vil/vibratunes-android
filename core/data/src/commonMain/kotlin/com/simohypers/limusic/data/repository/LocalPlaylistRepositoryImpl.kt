@@ -96,15 +96,9 @@ internal class LocalPlaylistRepositoryImpl(
     override fun playlistTracks(id: Long): Flow<List<Pair<SongEntity, PairSongLocalPlaylist>>> =
         localDataSource.playlistPairsFlow(id).map { withSongs(it) }.flowOn(Dispatchers.IO)
 
-    /** The song behind each row, in the rows' order; the lookup caps at 1000 ids, so in chunks. */
+    /** The song behind each row, in the rows' order. */
     private suspend fun withSongs(pairs: List<PairSongLocalPlaylist>): List<Pair<SongEntity, PairSongLocalPlaylist>> {
-        val byId =
-            pairs
-                .map { it.songId }
-                .distinct()
-                .chunked(500)
-                .flatMap { localDataSource.getSongByListVideoIdFull(it) }
-                .associateBy { it.videoId }
+        val byId = localDataSource.getSongByListVideoIdFull(pairs.map { it.songId }.distinct()).associateBy { it.videoId }
         return pairs.mapNotNull { pair -> byId[pair.songId]?.let { it to pair } }
     }
 
