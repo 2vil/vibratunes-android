@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -882,17 +883,20 @@ fun SuggestItemRow(
     if (track == null) {
         SuggestItemBody(searchResult, Modifier.fillMaxWidth().then(tap))
     } else {
-        SwipeToQueueBox(
-            videoId = track.videoId,
-            // No playing mark here to explain a row that will not move, so every song row swipes.
-            enabled = true,
-            onAddToQueue = onAddToQueue?.let { add -> { _: String -> add(track) } },
-            onPlayNext = onPlayNext?.let { next -> { _: String -> next(track) } },
-            iconTint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(),
-            rowModifier = tap,
-        ) {
-            SuggestItemBody(searchResult, Modifier.fillMaxWidth())
+        // The list is not keyed and a late answer can put another song in this row mid-swipe:
+        // a new song starts a new swipe rather than inherit the old one's drag.
+        key(track.videoId) {
+            SwipeToQueueBox(
+                // No playing mark here to explain a row that will not move, so every song row swipes.
+                enabled = true,
+                onAddToQueue = onAddToQueue?.let { add -> { add(track) } },
+                onPlayNext = onPlayNext?.let { next -> { next(track) } },
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+                rowModifier = tap,
+            ) {
+                SuggestItemBody(searchResult, Modifier.fillMaxWidth())
+            }
         }
     }
 }

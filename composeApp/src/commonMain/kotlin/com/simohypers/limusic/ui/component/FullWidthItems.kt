@@ -175,11 +175,10 @@ fun SongFullWidthItems(
     val tickRing by animateColorAsState(if (isSelected) accent else contentColor.copy(alpha = 0.6f), label = "tickRing")
 
     SwipeToQueueBox(
-        videoId = itemVideoId,
         // The playing row and a row being picked stay put.
         enabled = !isPlaying && !selectionMode,
-        onAddToQueue = onAddToQueue,
-        onPlayNext = onPlayNext,
+        onAddToQueue = onAddToQueue?.let { add -> { add(itemVideoId) } },
+        onPlayNext = onPlayNext?.let { next -> { next(itemVideoId) } },
         iconTint = contentColor,
         modifier = modifier,
         rowModifier =
@@ -415,8 +414,8 @@ fun SongFullWidthItems(
 }
 
 /**
- * The song rows' swipe: towards the end side adds [videoId] to the queue, towards the start side
- * plays it next. Each side moves only when it has an action, and screen readers get both as
+ * The song rows' swipe: towards the end side fires [onAddToQueue], towards the start side
+ * [onPlayNext]. Each side moves only when it has an action, and screen readers get both as
  * actions, since the swipe is the row's only way to them.
  *
  * [rowModifier] is the moving layer's own look and tap. It sits before the swipe detector, so a
@@ -425,10 +424,9 @@ fun SongFullWidthItems(
  */
 @Composable
 internal fun SwipeToQueueBox(
-    videoId: String,
     enabled: Boolean,
-    onAddToQueue: ((videoId: String) -> Unit)?,
-    onPlayNext: ((videoId: String) -> Unit)?,
+    onAddToQueue: (() -> Unit)?,
+    onPlayNext: (() -> Unit)?,
     iconTint: Color,
     modifier: Modifier = Modifier,
     rowModifier: Modifier = Modifier,
@@ -438,10 +436,9 @@ internal fun SwipeToQueueBox(
     val density = LocalDensity.current
     // In dp so the swipe needs the same finger travel on every screen density.
     val maxOffset = with(density) { 130.dp.toPx() }
-    // The detector outlives recompositions, so it reads the latest callbacks and id through these.
+    // The detector outlives recompositions, so it reads the latest callbacks through these.
     val currentOnAddToQueue by rememberUpdatedState(onAddToQueue)
     val currentOnPlayNext by rememberUpdatedState(onPlayNext)
-    val currentVideoId by rememberUpdatedState(videoId)
     // offsetX counts towards the end side (negative: towards the start), which offset() already mirrors;
     // drag amounts do not mirror.
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -504,13 +501,13 @@ internal fun SwipeToQueueBox(
                 listOfNotNull(
                     onAddToQueue?.let { action ->
                         CustomAccessibilityAction(addToQueueLabel) {
-                            action(videoId)
+                            action()
                             true
                         }
                     },
                     onPlayNext?.let { action ->
                         CustomAccessibilityAction(playNextLabel) {
-                            action(videoId)
+                            action()
                             true
                         }
                     },
@@ -547,9 +544,9 @@ internal fun SwipeToQueueBox(
                                 onDragEnd = {
                                     // At or past either end, not only exactly on it: the last snapTo may still be in flight.
                                     if (offsetX.value >= maxOffset) {
-                                        currentOnAddToQueue?.invoke(currentVideoId)
+                                        currentOnAddToQueue?.invoke()
                                     } else if (offsetX.value <= -maxOffset) {
-                                        currentOnPlayNext?.invoke(currentVideoId)
+                                        currentOnPlayNext?.invoke()
                                     }
                                     coroutineScope.launch {
                                         offsetX.animateTo(0f)
