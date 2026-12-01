@@ -54,7 +54,7 @@ import com.simohypers.limusic.domain.manager.DataStoreManager.Values.TRUE
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.expect.Orientation
 import com.simohypers.limusic.expect.currentOrientation
-import com.simohypers.limusic.ui.component.AppNavigationRail
+import com.simohypers.limusic.ui.component.LimusicNavigationRail
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.UpdateBanner
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
@@ -425,10 +425,7 @@ fun App(
                         Modifier.fillMaxSize(),
                     ) {
                         if (isTablet && !isInFullscreen) {
-                            AppNavigationRail(
-                                navController = navController,
-                                showMixForYouTab = showMixForYouTab,
-                            ) { klass ->
+                            LimusicNavigationRail(navController = navController, tabs = activeBottomTabs) { klass ->
                                 viewModel.reloadDestination(klass)
                             }
                         }
