@@ -21,7 +21,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,15 +58,12 @@ class AutoBackupWorker(
             val backupDownloaded = dataStoreManager.backupDownloaded.first() == DataStoreManager.TRUE
             val maxFiles = dataStoreManager.autoBackupMaxFiles.first()
 
-            // Create temp backup file
-            val tempBackupFile = createBackupFile(backupDownloaded)
+            // Versions up to 1.1.0-rc.8 zipped here first and left it behind when a run was stopped.
+            File(context.cacheDir, "temp_backup.zip").delete()
 
-            // Save to Downloads/Limusic folder
-            val success = saveToDownloads(tempBackupFile)
+            val success = saveToDownloads(backupDownloaded)
 
-            // Delete temp file
-            tempBackupFile.delete()
-
+            // Old backups go only after the new one is complete, so a failed run never leaves none.
             if (success) {
                 dataStoreManager.setAutoBackupLastTime(System.currentTimeMillis())
                 cleanupOldBackups(maxFiles)
@@ -85,10 +82,8 @@ class AutoBackupWorker(
         }
     }
 
-    private suspend fun createBackupFile(backupDownloaded: Boolean): File {
-        val tempFile = File(context.cacheDir, "temp_backup.zip")
-
-        FileOutputStream(tempFile).buffered().use { bufferedOutput ->
+    private suspend fun writeBackup(output: OutputStream, backupDownloaded: Boolean) {
+        output.buffered().use { bufferedOutput ->
             ZipOutputStream(bufferedOutput).use { zipOutputStream ->
                 // Backup DataStore preferences
                 val dataStoreFile = File(context.filesDir, "datastore/$SETTINGS_FILENAME.preferences_pb")
@@ -129,8 +124,6 @@ class AutoBackupWorker(
                 }
             }
         }
-
-        return tempFile
     }
 
     private fun backupFolder(
@@ -154,34 +147,43 @@ class AutoBackupWorker(
         }
     }
 
-    private fun saveToDownloads(backupFile: File): Boolean {
+    // Zips straight into Downloads/Limusic. The file stays pending (hidden from other apps and
+    // from cleanupOldBackups) until it is complete, and is removed if the run fails.
+    private suspend fun saveToDownloads(backupDownloaded: Boolean): Boolean {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val fileName = "limusic_backup_$timestamp.zip"
+        val resolver = context.contentResolver
+        val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+        val contentValues = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+            if (isQ) {
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/Limusic")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+        }
+
+        val uri = try {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+        } catch (e: Exception) {
+            Logger.e(TAG, "Error creating backup in Downloads: ${e.message}")
+            null
+        } ?: return false
 
         return try {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/Limusic")
-                }
+            val output = resolver.openOutputStream(uri) ?: error("no output stream")
+            writeBackup(output, backupDownloaded)
+            if (isQ) {
+                val published = resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                check(published == 1) { "could not publish backup" }
             }
-
-            val uri = context.contentResolver.insert(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                contentValues
-            )
-
-            uri?.let { outputUri ->
-                context.contentResolver.openOutputStream(outputUri)?.use { output ->
-                    backupFile.inputStream().use { input ->
-                        input.copyTo(output)
-                    }
-                }
-                Logger.i(TAG, "Backup saved to Downloads/Limusic/$fileName")
-                true
-            } ?: false
+            Logger.i(TAG, "Backup saved to Downloads/Limusic/$fileName")
+            true
         } catch (e: Exception) {
+            // A half-written zip is not a backup; drop it, including when WorkManager stops the run.
+            runCatching { resolver.delete(uri, null, null) }
+            if (e is CancellationException) throw e
             Logger.e(TAG, "Error saving to Downloads: ${e.message}")
             false
         }

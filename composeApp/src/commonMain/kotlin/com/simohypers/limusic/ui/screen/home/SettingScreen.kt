@@ -1923,6 +1923,7 @@ fun SettingScreen(
                                                             SettingAlertState.SelectData(
                                                                 listSelect =
                                                                     listOf(
+                                                                        (autoBackupMaxFiles == 1) to "1",
                                                                         (autoBackupMaxFiles == 3) to "3",
                                                                         (autoBackupMaxFiles == 5) to "5",
                                                                         (autoBackupMaxFiles == 10) to "10",
@@ -1931,7 +1932,7 @@ fun SettingScreen(
                                                             ),
                                                         confirm =
                                                             runBlocking { getString(Res.string.change) } to { state ->
-                                                                val maxFiles = state.selectOne?.getSelected()?.toIntOrNull() ?: 5
+                                                                val maxFiles = state.selectOne?.getSelected()?.toIntOrNull() ?: 1
                                                                 viewModel.setAutoBackupMaxFiles(maxFiles)
                                                             },
                                                         dismiss = runBlocking { getString(Res.string.cancel) },

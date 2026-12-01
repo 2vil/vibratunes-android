@@ -218,7 +218,7 @@ class SettingsViewModel(
     private val _autoBackupFrequency = MutableStateFlow<String>(DataStoreManager.AUTO_BACKUP_FREQUENCY_DAILY)
     val autoBackupFrequency: StateFlow<String> = _autoBackupFrequency
 
-    private val _autoBackupMaxFiles = MutableStateFlow<Int>(5)
+    private val _autoBackupMaxFiles = MutableStateFlow<Int>(1)
     val autoBackupMaxFiles: StateFlow<Int> = _autoBackupMaxFiles
 
     private val _autoBackupLastTime = MutableStateFlow<Long>(0L)

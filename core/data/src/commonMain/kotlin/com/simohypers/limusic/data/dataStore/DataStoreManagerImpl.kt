@@ -1243,7 +1243,7 @@ internal class DataStoreManagerImpl(
 
     override val autoBackupMaxFiles: Flow<Int> =
         settingsDataStore.data.map { preferences ->
-            preferences[AUTO_BACKUP_MAX_FILES] ?: 5
+            preferences[AUTO_BACKUP_MAX_FILES] ?: 1
         }
 
     override suspend fun setAutoBackupMaxFiles(max: Int) {
