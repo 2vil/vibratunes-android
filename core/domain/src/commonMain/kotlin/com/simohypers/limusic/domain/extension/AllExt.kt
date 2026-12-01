@@ -151,6 +151,19 @@ fun CookieItem.toNetScapeString(): String =
                 acc.append(cookie.toNetscapeFormat()).append("\n")
             }.toString()
 
+// A Char only holds U+0000..U+FFFF: anything above (CJK Extension B, emoji) needs a surrogate
+// pair, and Char() throws on it (#71). Lone surrogates and out-of-range values decode to null.
+private fun codePointToString(cp: Int): String? =
+    when (cp) {
+        in 0xD800..0xDFFF -> null
+        in 0..0xFFFF -> Char(cp).toString()
+        in 0x10000..0x10FFFF -> {
+            val v = cp - 0x10000
+            charArrayOf(Char(0xD800 + (v shr 10)), Char(0xDC00 + (v and 0x3FF))).concatToString()
+        }
+        else -> null
+    }
+
 /**
  * Decodes HTML entities in a string to their corresponding characters.
  * Handles both named entities (e.g. &amp;) and numeric entities (e.g. &#39; &#x27;).
@@ -181,23 +194,13 @@ fun decodeHtmlEntities(text: String): String {
     // Replace hex numeric entities: &#xHH; or &#xHH (with or without semicolon)
     result =
         Regex("""&#x([0-9a-fA-F]+);?""").replace(result) { match ->
-            val codePoint = match.groupValues[1].toIntOrNull(16)
-            if (codePoint != null) {
-                Char(codePoint).toString()
-            } else {
-                match.value
-            }
+            match.groupValues[1].toIntOrNull(16)?.let(::codePointToString) ?: match.value
         }
 
     // Replace decimal numeric entities: &#DD; or &#DD (with or without semicolon)
     result =
         Regex("""&#(\d+);?""").replace(result) { match ->
-            val codePoint = match.groupValues[1].toIntOrNull()
-            if (codePoint != null) {
-                Char(codePoint).toString()
-            } else {
-                match.value
-            }
+            match.groupValues[1].toIntOrNull()?.let(::codePointToString) ?: match.value
         }
 
     return result
