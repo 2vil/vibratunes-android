@@ -89,9 +89,8 @@ internal class LocalPlaylistRepositoryImpl(
     override fun searchTracks(
         id: Long,
         query: String,
-        limit: Int,
     ): Flow<List<Pair<SongEntity, PairSongLocalPlaylist>>> =
-        flow { emit(withSongs(localDataSource.searchPlaylistPairSong(id, query, limit))) }.flowOn(Dispatchers.IO)
+        flow { emit(withSongs(localDataSource.searchPlaylistPairSong(id, query))) }.flowOn(Dispatchers.IO)
 
     override fun playlistTracks(id: Long): Flow<List<Pair<SongEntity, PairSongLocalPlaylist>>> =
         localDataSource.playlistPairsFlow(id).map { withSongs(it) }.flowOn(Dispatchers.IO)
