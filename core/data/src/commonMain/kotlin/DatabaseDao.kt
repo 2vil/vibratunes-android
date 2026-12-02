@@ -879,12 +879,11 @@ interface DatabaseDao {
         "SELECT p.* FROM pair_song_local_playlist p JOIN song s ON s.videoId = p.songId " +
             "WHERE p.playlistId = :playlistId AND " +
             "(s.title LIKE :query ESCAPE '\\' OR s.artistName LIKE :query ESCAPE '\\') " +
-            "ORDER BY p.position ASC LIMIT :limit",
+            "ORDER BY p.position ASC",
     )
     suspend fun searchPlaylistPairSong(
         playlistId: Long,
         query: String,
-        limit: Int,
     ): List<PairSongLocalPlaylist>
 
     @Query(

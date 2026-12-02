@@ -82,7 +82,6 @@ interface LocalPlaylistRepository {
     fun searchTracks(
         id: Long,
         query: String,
-        limit: Int = 200,
     ): Flow<List<Pair<SongEntity, PairSongLocalPlaylist>>>
 
     /** Every row of the playlist in stored (Custom order) position, again on each add, removal or move. */
