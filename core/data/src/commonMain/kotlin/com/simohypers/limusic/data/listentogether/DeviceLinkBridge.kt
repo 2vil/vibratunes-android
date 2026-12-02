@@ -309,7 +309,7 @@ class DeviceLinkBridge(
                         shuffle = action.shuffle,
                     ),
                 )
-                handler.loadMediaItem(first, Config.PLAYLIST_CLICK, start)
+                handler.loadMediaItem(first, Config.PLAYLIST_CLICK, start.takeIf { action.start != null })
             }
             is RemoteAction.PlayIndex -> row(action.index, action.id)?.let { handler.playMediaItemInMediaSource(it) }
             is RemoteAction.Remove -> row(action.index, action.id)?.let { handler.removeMediaItem(it) }

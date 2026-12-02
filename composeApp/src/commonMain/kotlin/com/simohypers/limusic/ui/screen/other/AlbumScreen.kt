@@ -209,7 +209,7 @@ fun AlbumScreen(
                                         if (isThisPlaying) {
                                             sharedViewModel.onUIEvent(UIEvent.PlayPause)
                                         } else {
-                                            uiState.listTrack.firstOrNull()?.let { track -> viewModel.playTrack(track) }
+                                            viewModel.playTrack(null)
                                         }
                                     },
                                     onShuffle = { viewModel.shuffle() },

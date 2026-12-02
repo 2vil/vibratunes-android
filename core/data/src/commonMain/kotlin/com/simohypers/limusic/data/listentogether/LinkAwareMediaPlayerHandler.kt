@@ -359,7 +359,7 @@ class LinkAwareMediaPlayerHandler(
         deviceLink.remote(
             LinkRemote.PlayTracks(
                 tracks = window.map { it.toRoomTrack() },
-                start = if (data.shuffle) null else tapped - from,
+                start = if (data.shuffle || index == null) null else tapped - from,
                 sourceId = data.playlistId?.takeIf { data.playlistType != PlaylistType.LOCAL_PLAYLIST }?.toSourceId(),
                 sourceName = data.playlistName,
                 shuffle = data.shuffle,

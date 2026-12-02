@@ -226,7 +226,7 @@ fun AlbumMenu(
             },
             onRemoveShortcut = onRemoveShortcut,
             onAddShortcut = onAddShortcut,
-            onPlay = { viewModel.afterLoad { album -> album.listTrack.firstOrNull()?.let(viewModel::playTrack) } },
+            onPlay = { viewModel.afterLoad { viewModel.playTrack(null) } },
             onShufflePlay = { viewModel.afterLoad { viewModel.shuffle() } },
             onSelectTracks = onSelectTracks,
         )

@@ -116,6 +116,10 @@ interface MediaPlayerHandler {
     /** In a room as a guest: the host drives, so no autoplay and no saving the queue. */
     var followingRoom: Boolean
 
+    /**
+     * [index] is the tapped row of a list. Null on a list click means no song was picked (a page's
+     * Play or Shuffle): the list starts at its top, or anywhere when it plays shuffled.
+     */
     suspend fun <T> loadMediaItem(
         anyTrack: T,
         type: String,

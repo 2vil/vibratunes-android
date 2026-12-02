@@ -208,11 +208,13 @@ class AlbumViewModel(
             }
     }
 
-    fun playTrack(track: Track) {
+    /** [track] null is the header's Play: no song picked. */
+    fun playTrack(track: Track?) {
+        val first = track ?: uiState.value.listTrack.firstOrNull() ?: return
         setQueueData(
             QueueData.Data(
                 listTracks = uiState.value.listTrack.toCollection(ArrayList()),
-                firstPlayedTrack = track,
+                firstPlayedTrack = first,
                 // The audio playlist, not the MPRE browseId: autoplay's radio keys off it.
                 playlistId = uiState.value.audioPlaylistId.ifEmpty { null },
                 playlistName = uiState.value.title,
@@ -220,8 +222,8 @@ class AlbumViewModel(
                 continuation = null,
             ),
         )
-        val index = uiState.value.listTrack.indexOf(track)
-        loadMediaItem(track, Config.ALBUM_CLICK, if (index == -1) 0 else index)
+        val index = uiState.value.listTrack.indexOf(first)
+        loadMediaItem(first, Config.ALBUM_CLICK, if (track == null) null else if (index == -1) 0 else index)
     }
 
     /** [dynamic] is the shuffle menu's pick, null when the page has no menu and sticky shuffle decides. */

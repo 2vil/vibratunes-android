@@ -166,7 +166,7 @@ class LibraryDynamicPlaylistViewModel(
 
     fun playAll(type: LibraryDynamicPlaylistType) {
         val list = songs.value.orEmpty()
-        if (list.isNotEmpty()) play(type, list, 0)
+        if (list.isNotEmpty()) play(type, list, null)
     }
 
     fun shuffle(type: LibraryDynamicPlaylistType) {
@@ -187,9 +187,9 @@ class LibraryDynamicPlaylistViewModel(
     private fun play(
         type: LibraryDynamicPlaylistType,
         list: List<SongEntity>,
-        index: Int,
+        index: Int?,
     ) {
-        val first = list[index].toTrack()
+        val first = list[index ?: 0].toTrack()
         setQueueData(
             QueueData.Data(
                 listTracks = list.toArrayListTrack(),
