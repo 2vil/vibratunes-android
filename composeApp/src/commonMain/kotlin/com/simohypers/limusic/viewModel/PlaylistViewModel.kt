@@ -121,6 +121,10 @@ class PlaylistViewModel(
     private var playlistEntityJob: Job? = null
     private var continuationJob: Job? = null
     private var sortJob: Job? = null
+
+    // walkAll stores the list on the playlist row only when every page came from YouTube: a list
+    // read back from the row offline, or one a page failed in, cut the stored playlist short (#76).
+    private var listFromYouTube = true
     private var mutationRevision = 0L
 
     // --- sorting (PlaylistSorting.kt, desktop's playlist page) ---
@@ -219,6 +223,7 @@ class PlaylistViewModel(
             _tracks.value = data.first.tracks
             _continuation.value = data.second
             _tracksListState.value = if (data.second.isNullOrEmpty()) ListState.PAGINATION_EXHAUST else ListState.IDLE
+            listFromYouTube = true
         } else {
             makeToast(getString(Res.string.sort_failed))
         }
@@ -235,6 +240,7 @@ class PlaylistViewModel(
         _uiState.value = Loading
         _playlistEntity.value = null
         _removed.value = 0
+        listFromYouTube = true
     }
 
     fun getData(id: String) {
@@ -358,6 +364,7 @@ class PlaylistViewModel(
         _continuation.value = data.second
         _tracksListState.value = if (data.second.isNullOrEmpty()) ListState.PAGINATION_EXHAUST else ListState.IDLE
         _removed.value = 0
+        listFromYouTube = true
         _uiState.value =
             Success(
                 data =
@@ -404,6 +411,7 @@ class PlaylistViewModel(
                         continuation,
                         fromPlaylist = true,
                     ).collectLatest { res ->
+                        if (res.first == null) listFromYouTube = false
                         res.first?.forEach { track ->
                             songRepository
                                 .insertSong(
@@ -503,6 +511,7 @@ class PlaylistViewModel(
                                     year = playlistEntity.year ?: now().year.toString(),
                                 ),
                         )
+                    listFromYouTube = false
                     playlistEntity.tracks?.let {
                         songRepository
                             .getSongsByListVideoId(it)
@@ -687,6 +696,7 @@ class PlaylistViewModel(
             state == ListState.PAGINATION_EXHAUST
         }
         _playlistEntity.value
+            ?.takeIf { listFromYouTube }
             ?.copy(
                 tracks = tracks.value.toListVideoId(),
                 trackCount = tracks.value.size,
