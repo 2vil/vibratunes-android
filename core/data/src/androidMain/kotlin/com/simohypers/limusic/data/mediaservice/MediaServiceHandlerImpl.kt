@@ -1083,8 +1083,9 @@ internal class MediaServiceHandlerImpl(
         if (seed != null && data.playlistType == PlaylistType.RADIO && seed.isRadioQueueId()) {
             startRadio(list, start ?: 0, track.videoId, seed, data.playlistName, play)
         } else {
-            // A pick from the page shuffle menu shuffles either way.
-            playTracks(list, if (data.shuffle || data.dynamic != null) null else start, data, play)
+            // No index is a header Play with no song picked: a shuffled queue starts anywhere, as
+            // on desktop. A pick from the page shuffle menu shuffles either way.
+            playTracks(list, if (index == null || data.shuffle || data.dynamic != null) null else start, data, play)
         }
     }
 

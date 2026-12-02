@@ -482,10 +482,10 @@ class LocalPlaylistViewModel(
             is LocalPlaylistUIEvent.PlayClick -> {
                 val list = tracks.value
                 if (list != null) {
-                    if (list.isNotEmpty()) play(list.map { it.first.toTrack() }, 0)
+                    if (list.isNotEmpty()) play(list.map { it.first.toTrack() }, null)
                 } else {
                     // No page open (the ⋮ menu of a Home shortcut): every track, in stored order.
-                    withFullTracks { play(it, 0) }
+                    withFullTracks { play(it, null) }
                 }
             }
 
@@ -506,22 +506,22 @@ class LocalPlaylistViewModel(
         }
     }
 
-    /** The whole list from [index], in the order on screen. */
+    /** The whole list from [index], in the order on screen; null is the header's Play, no song picked. */
     private fun play(
         tracks: List<Track>,
-        index: Int,
+        index: Int?,
     ) {
         setQueueData(
             QueueData.Data(
                 listTracks = ArrayList(tracks),
-                firstPlayedTrack = tracks[index],
+                firstPlayedTrack = tracks[index ?: 0],
                 playlistId = LOCAL_PLAYLIST_ID + uiState.value.id,
                 playlistName = uiState.value.title,
                 playlistType = PlaylistType.LOCAL_PLAYLIST,
                 continuation = null,
             ),
         )
-        loadMediaItem(tracks[index], Config.PLAYLIST_CLICK, index)
+        loadMediaItem(tracks[index ?: 0], Config.PLAYLIST_CLICK, index)
     }
 
     /** [refresh]: a newly opened playlist, which comes up in its own saved sort. */
