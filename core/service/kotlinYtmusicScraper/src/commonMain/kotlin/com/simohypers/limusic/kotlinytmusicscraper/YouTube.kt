@@ -1586,9 +1586,11 @@ class YouTube {
         }
 
         if (!answered) throw lastError ?: RuntimeException("No URL found")
-        // Every answer that did come was an OK whose stream then could not be reached: the network
-        // failed on the way, and the caller should hear that rather than "unplayable".
-        if (probeUnanswered && refusals.isEmpty() && !streamRefused) {
+        // A client answered OK and only the network kept its stream from us: the caller should hear
+        // that rather than "unplayable". Whatever the others refused with doesn't count then: on
+        // mobile data a timed-out probe of WEB_REMIX's stream left the anonymous fallbacks' bot
+        // check as the verdict, and that paused every download.
+        if (probeUnanswered && !streamRefused) {
             throw lastError ?: java.io.IOException("No answer from googlevideo for $videoId")
         }
         // Some networks get every file URL cut off after its first MiB, from every client, while the
