@@ -215,13 +215,17 @@ class CommentsViewModel(
     fun setSort(key: CommentSortKey) {
         val s = _ui.value
         val sort = s.header?.sorts?.firstOrNull { it.key == key } ?: return
-        if (sort.selected || s.status == CommentsStatus.LOADING) return
+        // Never while a write is out: its answer would land on a list that is being replaced.
+        if (sort.selected || s.status == CommentsStatus.LOADING || s.sending) return
         val g = ++gen
         _ui.update {
             it.copy(
                 status = CommentsStatus.LOADING,
                 threads = emptyList(),
                 continuation = null,
+                loadingMore = false,
+                moreError = false,
+                acting = emptySet(),
                 header = it.header?.copy(sorts = it.header.sorts.map { o -> o.copy(selected = o.key == key) }),
             )
         }
@@ -235,8 +239,19 @@ class CommentsViewModel(
                 }
             } catch (e: CommentsException) {
                 if (g != gen) return@launch
-                // The old order is still the truth.
-                readFailed(e) { _ui.value = s }
+                // The old order is still the truth. Only the list goes back: the composer and deletes
+                // moved on meanwhile, and the reads and votes it had out were dropped with ++gen.
+                readFailed(e) {
+                    _ui.update {
+                        it.copy(
+                            status = s.status,
+                            state = s.state,
+                            header = s.header,
+                            threads = s.threads.map { v -> v.copy(loading = false) },
+                            continuation = s.continuation,
+                        )
+                    }
+                }
             }
         }
     }
@@ -362,7 +377,7 @@ class CommentsViewModel(
     fun send() {
         val s = _ui.value
         val body = text.trim()
-        if (body.isEmpty() || s.sending) return
+        if (body.isEmpty() || s.sending || s.status != CommentsStatus.READY) return
         val sess = session
         _ui.update { it.copy(sending = true) }
         viewModelScope.launch {

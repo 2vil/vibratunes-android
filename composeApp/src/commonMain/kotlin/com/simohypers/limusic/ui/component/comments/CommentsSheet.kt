@@ -763,7 +763,7 @@ private fun ComposerBar(
             keyboard?.show()
         }
     }
-    val canSend = viewModel.text.isNotBlank() && !ui.sending
+    val canSend = viewModel.text.isNotBlank() && !ui.sending && ui.status == CommentsStatus.READY
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.content.copy(alpha = .08f))
         AnimatedVisibility(target != DraftTarget.New) {
