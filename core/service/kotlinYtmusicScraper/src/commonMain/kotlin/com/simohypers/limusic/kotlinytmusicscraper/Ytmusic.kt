@@ -75,6 +75,10 @@ import kotlinx.datetime.toInstant
 import kotlinx.io.readByteArray
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.serialization.XML
 import okio.FileSystem
@@ -772,6 +776,55 @@ class Ytmusic {
                 params = params,
                 continuation = continuation,
             ),
+        )
+    }
+
+    /**
+     * Comments (desktop Limusic's comments_send): the `next` tab lookup for [videoId], or the page a
+     * [continuation] token loads, as the account or with no cookie at all. Not `browse`: a comments
+     * token sent there is answered with the Home feed.
+     */
+    suspend fun commentsNext(
+        videoId: String?,
+        continuation: String?,
+        asAccount: Boolean,
+    ) = httpClient.post("next") {
+        ytClient(WEB_REMIX, setLogin = asAccount)
+        setBody(
+            buildJsonObject {
+                put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                videoId?.let {
+                    put("videoId", it)
+                    put("isAudioOnly", true)
+                }
+                continuation?.let { put("continuation", it) }
+            },
+        )
+    }
+
+    /** A comment's vote or delete: its own token, as the account. */
+    suspend fun commentAction(token: String) =
+        httpClient.post("comment/perform_comment_action") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                buildJsonObject {
+                    put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                    put("actions", JsonArray(listOf(JsonPrimitive(token))))
+                },
+            )
+        }
+
+    /** A comment write at [path] (a plain `comment/...` the caller checked) with the command's [fields], as the account. */
+    suspend fun commentWrite(
+        path: String,
+        fields: Map<String, String>,
+    ) = httpClient.post(path) {
+        ytClient(WEB_REMIX, setLogin = true)
+        setBody(
+            buildJsonObject {
+                put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                fields.forEach { (key, value) -> put(key, value) }
+            },
         )
     }
 

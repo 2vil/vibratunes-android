@@ -94,6 +94,8 @@ import com.simohypers.limusic.logger.Logger
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlParser
 import io.ktor.client.call.body
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.engine.ProxyBuilder
 import io.ktor.client.engine.http
@@ -208,6 +210,35 @@ class YouTube {
         get() = ytMusic.authUser
         set(value) {
             ytMusic.authUser = value
+        }
+
+    /** A comments `next` request, the raw answer ([Ytmusic.commentsNext]). */
+    suspend fun commentsNext(
+        videoId: String?,
+        continuation: String?,
+        asAccount: Boolean,
+    ): JsonObject = commentsCall { ytMusic.commentsNext(videoId, continuation, asAccount).body() }
+
+    /** A comment's vote or delete, the raw answer. */
+    suspend fun commentAction(token: String): JsonObject = commentsCall { ytMusic.commentAction(token).body() }
+
+    /** A comment write, sent once, the raw answer. */
+    suspend fun commentWrite(
+        path: String,
+        fields: Map<String, String>,
+    ): JsonObject = commentsCall { ytMusic.commentWrite(path, fields).body() }
+
+    /** Every comments failure as a [CommentsRequestException]. */
+    private suspend fun <T> commentsCall(block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ResponseException) {
+            throw CommentsRequestException(e.response.status.value, sent = true)
+        } catch (e: Exception) {
+            val neverLeft = e is ConnectTimeoutException || e is java.net.ConnectException || e is java.net.UnknownHostException
+            throw CommentsRequestException(null, sent = !neverLeft, e::class.simpleName)
         }
 
     /** A request sent with the cookie came back 401/403. */
@@ -2361,3 +2392,13 @@ class PlayerRefusedException(
 /** YouTube answered 429: too many requests from this IP for now. */
 val Throwable.isRateLimit: Boolean
     get() = (this as? ClientRequestException)?.response?.status == HttpStatusCode.TooManyRequests
+
+/**
+ * A comments request that failed: [status] when YouTube answered (4xx/5xx), [sent] false when it never
+ * left the phone (no connection), so a post that failed that way did not go through. Carries no URL or body.
+ */
+class CommentsRequestException(
+    val status: Int?,
+    val sent: Boolean,
+    what: String? = null,
+) : Exception(status?.let { "HTTP $it" } ?: what)

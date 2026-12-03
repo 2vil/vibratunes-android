@@ -157,6 +157,7 @@ import com.simohypers.limusic.ui.icon.Share
 import com.simohypers.limusic.ui.icon.Shuffle
 import com.simohypers.limusic.ui.icon.SelectAll
 import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Comment
 import com.simohypers.limusic.ui.icon.SkipNext
 import com.simohypers.limusic.ui.icon.Speed
 import com.simohypers.limusic.ui.icon.Sync
@@ -184,6 +185,7 @@ import limusic.composeapp.generated.resources.download_kept_note
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.comments
 import limusic.composeapp.generated.resources.liked_songs_count
 import limusic.composeapp.generated.resources.download_missing
 import limusic.composeapp.generated.resources.download_missing_rereads
@@ -565,12 +567,14 @@ fun NowPlayingBottomSheet(
     dataStoreManager: DataStoreManager = koinInject<DataStoreManager>(),
     /** Set from the full player: adds a "Song info" row. */
     onShowInfo: (() -> Unit)? = null,
+    /** Set from the players that have no comments button of their own: adds a "Comments" row. */
+    onShowComments: (() -> Unit)? = null,
 ) {
     // The menu follows the app theme even when opened from the player or an album page.
     AppThemeContent {
         NowPlayingBottomSheetContent(
             onDismiss, navController, song, viewModel, setSleepTimerEnable, onNavigateToOtherScreen,
-            onDelete, onLibraryDelete, queuePosition, dataStoreManager, onShowInfo,
+            onDelete, onLibraryDelete, queuePosition, dataStoreManager, onShowInfo, onShowComments,
         )
     }
 }
@@ -589,6 +593,7 @@ private fun NowPlayingBottomSheetContent(
     queuePosition: QueuePosition?,
     dataStoreManager: DataStoreManager,
     onShowInfo: (() -> Unit)?,
+    onShowComments: (() -> Unit)?,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
@@ -892,6 +897,12 @@ private fun NowPlayingBottomSheetContent(
                             enable = crossfadeEnabled != DataStoreManager.TRUE,
                         ) {
                             changePlaybackSpeedPitch = true
+                        }
+                    }
+                    if (onShowComments != null) {
+                        ActionButton(icon = LimusicIcons.Comment, text = Res.string.comments) {
+                            hideModalBottomSheet()
+                            onShowComments()
                         }
                     }
                     if (onShowInfo != null) {

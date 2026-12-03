@@ -8,6 +8,7 @@ import com.simohypers.limusic.data.repository.AlbumRepositoryImpl
 import com.simohypers.limusic.data.repository.ArtistRepositoryImpl
 import com.simohypers.limusic.data.repository.AutoEqRepositoryImpl
 import com.simohypers.limusic.data.lyrics.LyricsRomanizerRepositoryImpl
+import com.simohypers.limusic.data.repository.CommentsRepositoryImpl
 import com.simohypers.limusic.data.repository.CommonRepositoryImpl
 import com.simohypers.limusic.data.repository.HomeRepositoryImpl
 import com.simohypers.limusic.data.repository.ImportRepositoryImpl
@@ -24,6 +25,7 @@ import com.simohypers.limusic.domain.repository.AlbumRepository
 import com.simohypers.limusic.domain.repository.ArtistRepository
 import com.simohypers.limusic.domain.repository.AutoEqRepository
 import com.simohypers.limusic.domain.repository.LyricsRomanizerRepository
+import com.simohypers.limusic.domain.repository.CommentsRepository
 import com.simohypers.limusic.domain.repository.CommonRepository
 import com.simohypers.limusic.domain.repository.HomeRepository
 import com.simohypers.limusic.domain.repository.ImportRepository
@@ -44,6 +46,8 @@ val repositoryModule =
         }
 
         single { LibrarySync(get(), get()) }
+
+        single<CommentsRepository> { CommentsRepositoryImpl(get()) }
 
         single<AlbumRepository>(createdAtStart = true) {
             AlbumRepositoryImpl(get(), get(), get())

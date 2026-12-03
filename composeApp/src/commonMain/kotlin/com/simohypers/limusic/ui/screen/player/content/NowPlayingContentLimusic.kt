@@ -128,6 +128,7 @@ import com.simohypers.limusic.ui.icon.shuffleIcon
 import com.simohypers.limusic.ui.component.doubleTapToLike
 import com.simohypers.limusic.ui.component.TitleWithSuggestedMark
 import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Comment
 import com.simohypers.limusic.ui.icon.SkipNext
 import com.simohypers.limusic.ui.icon.SkipPrevious
 import com.simohypers.limusic.ui.screen.player.content.immersive.AudioOutputSheetHost
@@ -138,6 +139,7 @@ import com.simohypers.limusic.viewModel.UIEvent
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.comments
 import limusic.composeapp.generated.resources.lyrics
 import limusic.composeapp.generated.resources.now_playing
 import limusic.composeapp.generated.resources.waiting_for_network
@@ -792,6 +794,14 @@ private fun TitleRow(
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         modifier = weight.basicMarquee().clickable(onClick = actions.onNavigateToAlbum),
+                    )
+                }
+                IconButton(onClick = actions.onShowComments, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        LimusicIcons.Comment,
+                        contentDescription = stringResource(Res.string.comments),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 IconButton(onClick = { actions.onUIEvent(UIEvent.ToggleLike) }, modifier = Modifier.size(40.dp)) {
