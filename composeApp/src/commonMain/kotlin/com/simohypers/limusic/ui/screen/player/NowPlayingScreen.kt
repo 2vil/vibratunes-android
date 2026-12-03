@@ -74,6 +74,7 @@ import com.simohypers.limusic.ui.component.AddToPlaylistModalBottomSheet
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.FullscreenLyricsSheet
 import com.simohypers.limusic.ui.component.InfoPlayerBottomSheet
+import com.simohypers.limusic.ui.component.comments.CommentsSheet
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.utils.toSongEntity
 import com.simohypers.limusic.ui.component.NowPlayingBottomSheet
@@ -519,6 +520,8 @@ fun NowPlayingScreenContent(
         mutableStateOf(false)
     }
 
+    var showComments by rememberSaveable { mutableStateOf(false) }
+
     // NEW: Add to Playlist state
     var showAddToPlaylistDirectly by rememberSaveable {
         mutableStateOf(false)
@@ -803,6 +806,7 @@ fun NowPlayingScreenContent(
             onShowMoreSheet = { showSheet = true },
             onShowQueue = { showQueueBottomSheet = true },
             onShowInfo = { showInfoBottomSheet = true },
+            onShowComments = { showComments = true },
             onShowAddToPlaylist = { showAddToPlaylistDirectly = true },
             onShowFullscreenLyrics = { showFullscreenLyrics = true },
             onShowVoteDialog = {},
@@ -858,6 +862,15 @@ fun NowPlayingScreenContent(
             song = null, // Auto set now playing
             setSleepTimerEnable = true,
             onShowInfo = { showInfoBottomSheet = true },
+            // Classic has its own button beside the heart.
+            onShowComments =
+                if (nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_M3_EXPRESSIVE ||
+                    nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_IMMERSIVE
+                ) {
+                    { showComments = true }
+                } else {
+                    null
+                },
         )
     }
 
@@ -890,6 +903,21 @@ fun NowPlayingScreenContent(
                 showInfoBottomSheet = false
             },
         )
+    }
+
+    if (showComments) {
+        nowPlayingVideoId?.let { videoId ->
+            CommentsSheet(
+                videoId = videoId,
+                title = screenDataState.nowPlayingTitle,
+                durationMs = timelineState.total,
+                onSeek = { secs ->
+                    val total = timelineState.total
+                    if (total > 0) sharedViewModel.onUIEvent(UIEvent.UpdateProgress((secs * 1000f * 100 / total).coerceIn(0f, 100f)))
+                },
+                onDismiss = { showComments = false },
+            )
+        }
     }
 
     // NEW: Add to Playlist Bottom Sheet
