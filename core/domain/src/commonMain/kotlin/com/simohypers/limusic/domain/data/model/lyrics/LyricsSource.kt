@@ -9,9 +9,9 @@ enum class LyricsSource(
     val displayName: String,
 ) {
     LIMUSIC("limusic", "Limusic"),
-    BOIDU("boidu", "Boidu"),
     UNISON("unison", "Unison"),
     LYRICSPLUS("lyricsplus", "LyricsPlus"),
+    LRCRED("lrcred", "Lrc.Red"),
     LRCLIB("lrclib", "LRCLIB"),
     YOUTUBE("youtube", "YouTube Music"),
     NETEASE("netease", "Netease Cloud Music"),
@@ -22,12 +22,15 @@ enum class LyricsSource(
     companion object {
         fun fromId(id: String?): LyricsSource? = entries.find { it.id == id }
 
+        /** A source's name, also one no longer asked whose lyrics Limusic still mirrors (Boidu). */
+        fun nameOf(id: String?): String? = fromId(id)?.displayName ?: if (id == "boidu") "Boidu" else null
+
         /**
          * The `lyrics_providers` setting as (source, on) in the user's order: ids top to bottom,
          * `-id` for one switched off. Whatever it doesn't name (all of them on a fresh install, or a
          * provider a later release adds) follows in the default order, switched on, unless every
          * source it names is off: someone who wanted no lyrics doesn't get a new provider asked.
-         * An id no release knows any more (`simpmusic`) is dropped. Limusic, our own, goes first
+         * An id no release asks any more (`simpmusic`, `boidu`) is dropped. Limusic, our own, goes first
          * rather than last when the setting doesn't name it, as on desktop: it holds what the
          * three word-by-word sources hold, filed by video id.
          */

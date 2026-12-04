@@ -29,8 +29,8 @@ class LyricsRecheckTest {
 
     @Test
     fun anotherSourceAsksAfterAWeekWhereLimusicWouldWin() {
-        assertNull(due(cached("boidu"), day))
-        assertEquals(LyricsRecheck.ASK, due(cached("boidu"), week))
+        assertNull(due(cached("lrcred"), day))
+        assertEquals(LyricsRecheck.ASK, due(cached("lrcred"), week))
         // Synced from a source above Limusic: the walk would stop there again.
         assertNull(due(cached("lrclib", "LINE_SYNCED"), week, "lrclib,limusic"))
         // Plain text from that same source: Limusic's synced answer would win the walk.
@@ -42,7 +42,7 @@ class LyricsRecheckTest {
     @Test
     fun neverPinnedNeverWithLimusicOff() {
         assertNull(due(cached("limusic", pinned = true), week))
-        assertNull(due(cached("boidu"), week, "-limusic"))
+        assertNull(due(cached("lrcred"), week, "-limusic"))
         assertNull(due(cached("limusic").copy(error = true), week))
     }
 }

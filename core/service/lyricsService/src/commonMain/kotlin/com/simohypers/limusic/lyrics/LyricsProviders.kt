@@ -66,9 +66,9 @@ class LyricsProviders {
         q: LyricsQuery,
     ): Lyrics? =
         when (id) {
-            "boidu" -> boidu(q)
             "unison" -> unison(q)
             "lyricsplus" -> lyricsPlus(q)
+            "lrcred" -> lrcRed(q)
             "lrclib" -> lrclib(q)
             "netease" -> netease(q)
             "qq" -> qqMusic(q)
@@ -76,27 +76,37 @@ class LyricsProviders {
             else -> null
         }?.toLyrics()
 
-    // Boidu (Better Lyrics API). Without a key it answers only from its cache, keyed on title,
-    // artist, album and duration, and 401s a miss. A song may be cached with its album or without
-    // one, so the album form first and the bare one after a 401.
-    private suspend fun boidu(q: LyricsQuery): Found? {
-        val d = q.durationSeconds?.takeIf { it > 0 } ?: return null
-        for (album in listOf(q.album, null).distinct()) {
-            val r =
-                http.get("https://lyrics-api.boidu.dev/getLyrics") {
-                    ua()
-                    parameter("s", q.title)
-                    parameter("a", q.artist)
-                    parameter("d", d)
-                    album?.let { parameter("al", it) }
-                }
-            if (r.status == HttpStatusCode.Unauthorized) continue
-            val body = r.json() ?: return null
-            val text = listOf("ttml", "syncedLyrics", "lyrics", "lrc").firstNotNullOfOrNull { body[it].str?.takeIf(String::isNotBlank) }
-            return text?.let { Found(parseLrcOrTtml(it)) }
-        }
-        return null
+    // Lrc.Red, Apple's catalogue keyed by ISRC: the name search carries every hit's length, the
+    // closest within 5 s wins, and `/s/<isrc>.lrc` is its lyric, enhanced LRC where it is word-timed.
+    // A YouTube title carries words of its own ("... | Lyric Video"), so a miss asks the cleaned
+    // title alone, only with a known length: the title alone finds other artists' songs.
+    private suspend fun lrcRed(q: LyricsQuery): Found? {
+        var isrc = lrcRedSearch("${q.title} ${q.artist}", q)
+        val title = searchTitle(q.title)
+        if (isrc == null && (q.durationSeconds ?: 0) > 0 && title.isNotEmpty() && title != q.title) isrc = lrcRedSearch(title, q)
+        isrc ?: return null
+        val r = http.get("$LRCRED/s/$isrc.lrc") { lrcRedUa() }
+        if (r.status == HttpStatusCode.NotFound) return null
+        check(r.status.isSuccess()) { "HTTP ${r.status.value} from lrc.red" }
+        return Found(parseLrcOrTtml(r.bodyAsText()))
     }
+
+    private suspend fun lrcRedSearch(
+        text: String,
+        q: LyricsQuery,
+    ): String? =
+        http
+            .get("$LRCRED/search.json") {
+                lrcRedUa()
+                parameter("q", text)
+            }.json()["hits"]
+            .arr
+            .bestByDuration(q.durationSeconds) { it["duration"].num }
+            ?.get("isrc")
+            .str
+            ?.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) }
+
+    private fun HttpRequestBuilder.lrcRedUa() = header(HttpHeaders.UserAgent, LRCRED_UA)
 
     // LyricsPlus, YouLyPlus' backend: Apple Music's word-timed lyrics as KPOE JSON. Its search
     // strays onto other songs, so the length has to agree.
@@ -333,9 +343,13 @@ class LyricsProviders {
 
     private companion object {
         const val LRCLIB = "https://lrclib.net/api"
+        const val LRCRED = "https://lrc.red"
 
         // LRCLIB asks integrations to say who they are; the others get the same.
         const val USER_AGENT = "Limusic Android (https://github.com/SimoHypers/limusic)"
+
+        // Lrc.Red's terms want the app, a link and a contact address.
+        const val LRCRED_UA = "Limusic Android (https://github.com/SimoHypers/limusic; contact@limusic.app)"
     }
 }
 
