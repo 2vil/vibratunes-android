@@ -332,10 +332,10 @@ internal class DownloadUtils(
 
     override suspend fun releaseDownloads(videoIds: List<String>) {
         val kept = songRepository.keptVideoIds()
-        // A copy stays while a twin it plays for is kept.
-        val serving = DownloadTwins.map.value.filterKeys { it in kept }.values.toSet()
-        val released = videoIds.filterNot { it in kept || it in serving }
         withContext(Dispatchers.Main) {
+            // A copy stays while a twin it plays for is kept. Read here, where twins are made.
+            val serving = DownloadTwins.map.value.filterKeys { it in kept }.values.toSet()
+            val released = videoIds.filterNot { it in kept || it in serving }
             val (twins, copies) = released.partition { it in DownloadTwins.map.value }
             DownloadFolder.untwin(twins)
             twins.forEach(::write)
