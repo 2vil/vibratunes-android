@@ -128,6 +128,7 @@ internal class LibraryDownloader : KoinComponent {
         playlistRepository.insertAndReplacePlaylist(
             (existing ?: browse.toPlaylistEntity()).copy(tracks = tracks.toListVideoId(), trackCount = tracks.size),
         )
+        if (existing != null) playlistRepository.refreshPlaylistInfo(browse)
         if (existing?.downloadState != STATE_DOWNLOADED) playlistRepository.updatePlaylistDownloadState(browse.id, STATE_DOWNLOADED)
         downloadHandler.downloadTracks(tracks.map { it.toSongEntity() })
         return true

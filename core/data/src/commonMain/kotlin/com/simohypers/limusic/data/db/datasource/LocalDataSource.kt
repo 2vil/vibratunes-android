@@ -398,6 +398,14 @@ internal class LocalDataSource(
         playlistId: String,
     ) = databaseDao.updatePlaylistDownloadState(downloadState, playlistId)
 
+    suspend fun updatePlaylistInfo(
+        playlistId: String,
+        title: String,
+        author: String?,
+        description: String,
+        thumbnails: String?,
+    ) = databaseDao.updatePlaylistInfo(playlistId, title, author, description, thumbnails)
+
     suspend fun getAllLocalPlaylists(
         limit: Int,
         offset: Int,

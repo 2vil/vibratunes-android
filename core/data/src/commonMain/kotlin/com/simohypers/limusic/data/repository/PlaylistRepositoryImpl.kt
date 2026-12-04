@@ -162,6 +162,17 @@ internal class PlaylistRepositoryImpl(
         )
     }
 
+    override suspend fun refreshPlaylistInfo(browse: PlaylistBrowse) =
+        withContext(Dispatchers.IO) {
+            localDataSource.updatePlaylistInfo(
+                browse.id,
+                browse.title,
+                browse.author.name,
+                browse.description ?: "",
+                browse.thumbnails.lastOrNull()?.url,
+            )
+        }
+
     override fun getAllDownloadedPlaylist(): Flow<List<PlaylistType>> =
         flow { emit(localDataSource.getAllDownloadedPlaylist()) }.flowOn(Dispatchers.IO)
 
