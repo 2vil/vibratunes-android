@@ -635,6 +635,18 @@ interface DatabaseDao {
         playlistId: String,
     )
 
+    @Query(
+        "UPDATE playlist SET title = :title, author = :author, description = :description, " +
+            "thumbnails = COALESCE(:thumbnails, thumbnails) WHERE id = :playlistId",
+    )
+    suspend fun updatePlaylistInfo(
+        playlistId: String,
+        title: String,
+        author: String?,
+        description: String,
+        thumbnails: String?,
+    )
+
     @Query("UPDATE playlist SET downloadState = :downloadState, downloadedAt = :downloadedAt WHERE id = :playlistId")
     suspend fun updatePlaylistDownloadState(
         downloadState: Int,

@@ -47,6 +47,9 @@ interface PlaylistRepository {
         downloadState: Int,
     )
 
+    /** Rewrites a stored playlist's cover, title, author and description from a fresh browse. */
+    suspend fun refreshPlaylistInfo(browse: PlaylistBrowse)
+
     fun getAllDownloadedPlaylist(): Flow<List<PlaylistType>>
 
     fun getRadio(

@@ -464,7 +464,9 @@ class PlaylistViewModel(
                             )
                         }
                     } else {
-                        _playlistEntity.value = playlistEntity
+                        // The row keeps the cover it was saved with; offline would show that one.
+                        playlistRepository.refreshPlaylistInfo(playlistBrowse)
+                        _playlistEntity.value = playlistRepository.getPlaylist(id).firstOrNull() ?: playlistEntity
                         playlistRepository.updatePlaylistInLibrary(
                             playlistId = id,
                             inLibrary = now(),
