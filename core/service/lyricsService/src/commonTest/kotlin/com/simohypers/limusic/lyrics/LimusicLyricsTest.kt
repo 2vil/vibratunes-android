@@ -52,6 +52,14 @@ class LimusicLyricsTest {
     }
 
     @Test
+    fun anInstrumentalMarkSettlesTheWalk() {
+        val l = LimusicLyrics.answerToLyric("""{"origin":"community","revision":5,"authors":["carla"],"lines":[],"instrumental":true}""", "aaaaaaaaaaa")!!
+        assertEquals("LINE_SYNCED", l.lyrics.lyrics!!.syncType, "synced, so the sources below aren't asked")
+        assertEquals(listOf("♪"), l.lyrics.lyrics!!.lines!!.map { it.words })
+        assertEquals(5L to listOf("carla"), l.revision to l.authors)
+    }
+
+    @Test
     fun nothingToShowIsGone() {
         assertNull(LimusicLyrics.answerToLyric("""{"origin":"unison","revision":1,"lines":[]}""", "aaaaaaaaaaa"))
         assertNull(LimusicLyrics.answerToLyric("not json", "aaaaaaaaaaa"))

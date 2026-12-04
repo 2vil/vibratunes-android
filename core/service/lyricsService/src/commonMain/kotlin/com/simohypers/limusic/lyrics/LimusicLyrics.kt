@@ -37,7 +37,7 @@ import kotlinx.serialization.json.put
 
 /**
  * Limusic Lyrics (`lyrics.limusic.app`), our own word-synced lyrics, one per song, filed by video
- * id. Some are mirrored from Unison, Boidu and LyricsPlus (which [hint] feeds), the rest written by
+ * id. Some are mirrored from Unison and LyricsPlus (which [hint] feeds), the rest written by
  * contributors. The wire contract is the service's README; desktop's `lyrics.rs` and `limusic.rs`
  * are the reference.
  *
@@ -263,7 +263,8 @@ class LimusicLyrics(
         const val URL = "https://lyrics.limusic.app"
 
         /** The sources the service mirrors, the only ones a hint may name. */
-        val MIRRORED = setOf("unison", "boidu", "lyricsplus")
+        // Not Lrc.Red: its terms want a link back wherever its lyrics show.
+        val MIRRORED = setOf("unison", "lyricsplus")
 
         private const val GET_TIMEOUT_MS = 2_000L
         private const val FIELD_MAX_BYTES = 300
@@ -302,7 +303,8 @@ class LimusicLyrics(
                         agent = l.agent,
                     )
                 }
-            val lyrics = Found(lines).toLyrics() ?: return null
+            // Instrumental settles the walk, so the sources below never put another song's words on it.
+            val lyrics = Found(lines, instrumental = a.instrumental).toLyrics() ?: return null
             // The service sends five at most; no more than that is ever kept or shown.
             // A server from before the fallback doesn't name it: then it is the id asked.
             return Lyric(lyrics, a.origin, a.revision, a.authors.filter { it.isNotBlank() }.take(5), a.videoId.ifEmpty { asked })
@@ -323,6 +325,8 @@ class LimusicLyrics(
         val revision: Long? = null,
         val authors: List<String> = emptyList(),
         val lines: List<WireLine> = emptyList(),
+        /** A contributor marked the song as having no lyrics; [lines] is empty then. */
+        val instrumental: Boolean = false,
     )
 
     @Serializable

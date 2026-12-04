@@ -119,6 +119,7 @@ import limusic.composeapp.generated.resources.lyrics_timing
 import limusic.composeapp.generated.resources.lyrics_timing_hint
 import limusic.composeapp.generated.resources.lyrics_timing_reset
 import limusic.composeapp.generated.resources.lyrics_timing_value
+import limusic.composeapp.generated.resources.lyrics_lrcred_view
 import limusic.composeapp.generated.resources.lyrics_unison_rate
 import limusic.composeapp.generated.resources.lyrics_unreachable
 import limusic.composeapp.generated.resources.cancel
@@ -354,21 +355,28 @@ fun LyricsSourceSheet(
                 }
             }
 
-            if (lyricsData?.lyricsProvider == LyricsSource.UNISON) {
-                // Unison votes are signed with a Better Lyrics key, so they happen on its site.
+            // Unison votes are signed with a Better Lyrics key, so they happen on its site; Lrc.Red's
+            // terms ask for a link back wherever its lyrics show.
+            val link =
+                when (lyricsData?.lyricsProvider) {
+                    LyricsSource.UNISON -> "https://unison.betterlyrics.org/song/${song.videoId}" to Res.string.lyrics_unison_rate
+                    LyricsSource.LRCRED -> "https://lrc.red" to Res.string.lyrics_lrcred_view
+                    else -> null
+                }
+            if (link != null) {
                 val uriHandler = LocalUriHandler.current
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.disabled.copy(alpha = 0.4f))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(rounded(12.dp))
-                        .clickable { uriHandler.openUri("https://unison.betterlyrics.org/song/${song.videoId}") }
+                        .clickable { uriHandler.openUri(link.first) }
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(LimusicIcons.OpenInNew, contentDescription = null, tint = colors.subtitle, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(stringResource(Res.string.lyrics_unison_rate), style = typo().bodySmall, color = colors.subtitle)
+                    Text(stringResource(link.second), style = typo().bodySmall, color = colors.subtitle)
                 }
             }
 
@@ -730,8 +738,8 @@ private fun names(list: List<String>): String =
 internal fun NowPlayingScreenData.LyricsData.sourceName(): String? {
     val p = lyricsProvider ?: return null
     // No English connective in it: the credit wraps it in "Lyrics from %1$s".
-    val mirrored = LyricsSource.fromId(origin)?.takeIf { p == LyricsSource.LIMUSIC && it != LyricsSource.LIMUSIC }
-    return if (mirrored != null) "${p.displayName} (${mirrored.displayName})" else p.displayName
+    val mirrored = LyricsSource.nameOf(origin)?.takeIf { p == LyricsSource.LIMUSIC && origin != LyricsSource.LIMUSIC.id }
+    return if (mirrored != null) "${p.displayName} ($mirrored)" else p.displayName
 }
 
 /** The footer's credit: "Synced by carla and moss" for a community lyric, else "Lyrics from <source>". */

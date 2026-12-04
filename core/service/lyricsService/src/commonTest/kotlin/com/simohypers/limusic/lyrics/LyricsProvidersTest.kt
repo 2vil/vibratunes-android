@@ -29,6 +29,24 @@ class LyricsProvidersTest {
         assertEquals("<00:10.500>Hello<00:10.900> <00:11.200>world<00:12.000>", line.words!!.toRichSync())
     }
 
+    // What `lrc.red/s/<isrc>.lrc` answers: metadata tags, a cue per line, a stamp at every word of a
+    // word-timed one, closing the last word too.
+    @Test
+    fun lrcRedsEnhancedLrcSweepsWordByWord() {
+        val lrc =
+            "[ti:Never Gonna Give You Up]\n[ar:Rick Astley]\n[length:03:34]\n\n" +
+                "[00:18.83]<00:18.83>We're <00:19.09>no <00:19.34>strangers <00:19.87>to <00:20.12>love <00:22.09>\n" +
+                "[00:22.83]<00:22.83>You <00:23.06>know <00:23.57>the\n"
+        val lines = parseLrcOrTtml(lrc)
+        assertEquals(2, lines.size, "the tags and the [length:] are not lines")
+        assertEquals("We're no strangers to love", lines[0].text)
+        val words = lines[0].words!!
+        assertEquals(5, words.size, "the closing stamp is no word of its own")
+        assertEquals(22_090L, words.last().endMs, "the closing stamp ends the last word")
+        assertEquals("You know the", lines[1].text)
+        assertEquals(3, lines[1].words!!.size, "a line without a closing stamp still sweeps")
+    }
+
     @Test
     fun ttmlKeepsSpacesBetweenSpansWithTheWordBefore() {
         val xml =

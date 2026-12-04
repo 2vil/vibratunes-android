@@ -25,7 +25,7 @@ data class LyricsEntity(
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     /** Limusic Lyrics only: the service's revision, what the daily look asks about. */
     val revision: Long? = null,
-    /** Limusic Lyrics only: "community", or the source it mirrors ("unison", "boidu", "lyricsplus"). */
+    /** Limusic Lyrics only: "community", or the source it mirrors ("unison", "lyricsplus", or "boidu" from before Lrc.Red replaced it). */
     val origin: String? = null,
     /** Limusic Lyrics only: who synced a community lyric, oldest first, five at most. */
     val authors: List<String>? = null,
