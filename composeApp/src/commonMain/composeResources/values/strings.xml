@@ -748,6 +748,8 @@
     <string name="ltd_join_requests">Join requests</string>
     <string name="ltd_auto_admit">Let in anyone with the code</string>
     <string name="ltd_auto_admit_hint">Nobody waits for you to tap Let in</string>
+    <string name="ltd_allow_guests">Let everyone control playback</string>
+    <string name="ltd_allow_guests_hint">Guests can pause, skip, seek and change the queue</string>
     <string name="ltd_user_joined">%1$s joined</string>
     <string name="ltd_listening">Listening</string>
     <string name="ltd_make_host">Make host</string>

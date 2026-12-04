@@ -46,6 +46,56 @@ import kotlin.time.TimeSource
 private const val TAG = "DeviceLinkBridge"
 
 /**
+ * A remote's transport and mode controls, through this phone's own paths: what a tap in the app
+ * would do. The device link's and a Listen Together guest's. Call on the main thread.
+ */
+internal suspend fun MediaPlayerHandler.runControl(action: RemoteAction) {
+    when (action) {
+        // Not the PlayPause toggle: it goes by isPlaying, false while a track buffers, so a pause
+        // sent then started the music. The adapter's own play()/pause() keep its play-when-ready
+        // state; the progress loop is what the toggle would have started or stopped.
+        RemoteAction.Play ->
+            if (!player.playWhenReady) {
+                player.play()
+                startProgressUpdate()
+            }
+        RemoteAction.Pause ->
+            if (player.playWhenReady) {
+                player.pause()
+                stopProgressUpdate()
+            }
+        RemoteAction.Next -> onPlayerEvent(PlayerEvent.Next)
+        RemoteAction.Previous -> onPlayerEvent(PlayerEvent.Previous)
+        is RemoteAction.Seek -> player.seekTo(action.positionMs.coerceAtLeast(0L))
+        // The other app's button has two states: on leaves dynamic as it is, off ends both.
+        is RemoteAction.SetShuffle ->
+            when {
+                !action.on -> setShuffle(ShuffleMode.Off)
+                !controlState.value.isShuffle -> setShuffle(ShuffleMode.On)
+            }
+        is RemoteAction.SetRepeat -> {
+            val wanted =
+                when (action.mode) {
+                    "all" -> RepeatState.All
+                    "one" -> RepeatState.One
+                    else -> RepeatState.None
+                }
+            // The toggle runs off, all, one: at most two presses reach any of them.
+            repeat(2) { if (controlState.value.repeatState != wanted) onPlayerEvent(PlayerEvent.Repeat) }
+        }
+        else -> Unit
+    }
+}
+
+/** Repeat as the wire says it. */
+internal fun RepeatState.wire(): String =
+    when (this) {
+        RepeatState.None -> "off"
+        RepeatState.All -> "all"
+        RepeatState.One -> "one"
+    }
+
+/**
  * Where a list from the computer starts once its local files (blank ids, which this phone can't
  * play) are left out: the tapped row's place among the playable ones, or, when the tapped row is
  * a local file, the next playable track after it, as if the list had skipped what it can't play.
@@ -259,12 +309,7 @@ class DeviceLinkBridge(
             current = current - start,
             shuffle = control.isShuffle,
             dynamic = control.isDynamicShuffle,
-            repeat =
-                when (control.repeatState) {
-                    RepeatState.None -> "off"
-                    RepeatState.All -> "all"
-                    RepeatState.One -> "one"
-                },
+            repeat = control.repeatState.wire(),
             source = data.playlistName,
             autoplay = autoplay,
         )
@@ -276,22 +321,9 @@ class DeviceLinkBridge(
      */
     private suspend fun apply(action: RemoteAction) {
         when (action) {
-            // Not the PlayPause toggle: it goes by isPlaying, false while a track buffers, so a pause
-            // sent then started the music. The adapter's own play()/pause() keep its play-when-ready
-            // state; the progress loop is what the toggle would have started or stopped.
-            RemoteAction.Play ->
-                if (!handler.player.playWhenReady) {
-                    handler.player.play()
-                    handler.startProgressUpdate()
-                }
-            RemoteAction.Pause ->
-                if (handler.player.playWhenReady) {
-                    handler.player.pause()
-                    handler.stopProgressUpdate()
-                }
-            RemoteAction.Next -> handler.onPlayerEvent(PlayerEvent.Next)
-            RemoteAction.Previous -> handler.onPlayerEvent(PlayerEvent.Previous)
-            is RemoteAction.Seek -> handler.player.seekTo(action.positionMs.coerceAtLeast(0L))
+            RemoteAction.Play, RemoteAction.Pause, RemoteAction.Next, RemoteAction.Previous, is RemoteAction.Seek,
+            is RemoteAction.SetShuffle, is RemoteAction.SetRepeat,
+            -> handler.runControl(action)
             // The phone's volume is the person holding it's: the computer doesn't set it.
             is RemoteAction.SetVolume -> Unit
             is RemoteAction.PlayTrack -> handler.loadMediaItem(action.track.toTrack(), Config.SONG_CLICK)
@@ -317,22 +349,6 @@ class DeviceLinkBridge(
             is RemoteAction.PlayNext -> handler.playNext(action.tracks.map { it.toTrack() }, action.from)
             is RemoteAction.AddToQueue -> handler.addToQueue(action.tracks.map { it.toTrack() }, action.from)
             RemoteAction.ClearQueued -> handler.clearQueued()
-            // The computer's button has two states: on leaves dynamic as it is, off ends both.
-            is RemoteAction.SetShuffle ->
-                when {
-                    !action.on -> handler.setShuffle(ShuffleMode.Off)
-                    !handler.controlState.value.isShuffle -> handler.setShuffle(ShuffleMode.On)
-                }
-            is RemoteAction.SetRepeat -> {
-                val wanted =
-                    when (action.mode) {
-                        "all" -> RepeatState.All
-                        "one" -> RepeatState.One
-                        else -> RepeatState.None
-                    }
-                // The toggle runs off, all, one: at most two presses reach any of them.
-                repeat(2) { if (handler.controlState.value.repeatState != wanted) handler.onPlayerEvent(PlayerEvent.Repeat) }
-            }
             // The handler follows the setting: on tops the queue up, off drops autoplay's rows.
             is RemoteAction.SetAutoplay -> dataStore.setEndlessQueue(action.on)
             RemoteAction.TakeOver -> continueHere()

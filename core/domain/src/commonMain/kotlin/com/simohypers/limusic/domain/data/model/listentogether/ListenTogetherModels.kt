@@ -65,6 +65,11 @@ data class ListenTogetherRoom(
     /** The code we asked to join and have not heard back about. */
     val pendingJoinCode: String? = null,
     val error: String? = null,
+    /** The host lets guests control playback: a guest's controls and queue edits go to the host. */
+    val guestControl: Boolean = false,
+    /** The host's shuffle and repeat ("off" | "all" | "one"; empty until the host says). */
+    val shuffle: Boolean = false,
+    val repeat: String = "",
 ) {
     val inRoom: Boolean get() = roomCode != null
     val isConnected: Boolean get() = connection is RoomConnection.Connected

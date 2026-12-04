@@ -138,6 +138,8 @@ import limusic.composeapp.generated.resources.devices_paused
 import limusic.composeapp.generated.resources.devices_playing
 import limusic.composeapp.generated.resources.ltd_alone_hint
 import limusic.composeapp.generated.resources.ltd_approve
+import limusic.composeapp.generated.resources.ltd_allow_guests
+import limusic.composeapp.generated.resources.ltd_allow_guests_hint
 import limusic.composeapp.generated.resources.ltd_auto_admit
 import limusic.composeapp.generated.resources.ltd_auto_admit_hint
 import limusic.composeapp.generated.resources.ltd_connecting
@@ -607,18 +609,12 @@ private fun Room(
 
     if (state.isHost) {
         val autoAdmit by viewModel.autoAdmit.collectAsStateWithLifecycle()
+        val allowGuests by viewModel.allowGuests.collectAsStateWithLifecycle()
         Spacer(Modifier.height(12.dp))
         SettingCard {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = autoAdmit, role = Role.Switch, onValueChange = viewModel::setAutoAdmit)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TitleAndLine(stringResource(Res.string.ltd_auto_admit), stringResource(Res.string.ltd_auto_admit_hint), Modifier.weight(1f))
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = autoAdmit, onCheckedChange = null)
+            Column(Modifier.padding(vertical = 4.dp)) {
+                SwitchRow(stringResource(Res.string.ltd_auto_admit), stringResource(Res.string.ltd_auto_admit_hint), autoAdmit, viewModel::setAutoAdmit)
+                SwitchRow(stringResource(Res.string.ltd_allow_guests), stringResource(Res.string.ltd_allow_guests_hint), allowGuests, viewModel::setAllowGuests)
             }
         }
     }
@@ -931,6 +927,27 @@ private fun RoundIcon(icon: ImageVector) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A saved host preference: the whole row toggles. */
+@Composable
+private fun SwitchRow(
+    title: String,
+    line: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TitleAndLine(title, line, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
