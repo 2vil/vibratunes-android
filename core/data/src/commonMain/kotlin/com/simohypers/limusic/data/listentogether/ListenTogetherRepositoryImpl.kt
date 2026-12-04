@@ -1,5 +1,6 @@
 package com.simohypers.limusic.data.listentogether
 
+import com.simohypers.limusic.domain.data.model.listentogether.LinkRemote
 import com.simohypers.limusic.domain.data.model.listentogether.ListenTogetherRoom
 import com.simohypers.limusic.domain.data.model.listentogether.RoomConnection
 import com.simohypers.limusic.domain.data.model.listentogether.RoomJoinRequest
@@ -47,6 +48,13 @@ class ListenTogetherRepositoryImpl(
                 .map { it == DataStoreManager.TRUE }
                 .distinctUntilChanged()
                 .collect { session.setAutoAdmit(it) }
+        }
+        scope.launch {
+            dataStore
+                .getString(ListenTogetherPrefs.GUEST_CONTROL)
+                .map { it == DataStoreManager.TRUE }
+                .distinctUntilChanged()
+                .collect { session.setAllowGuests(it) }
         }
     }
 
@@ -99,6 +107,8 @@ class ListenTogetherRepositoryImpl(
         session.suggestTracks(tracks.map { it.toProtocol() })
     }
 
+    override fun guestControl(action: LinkRemote) = session.guestControl(action.toProtocol())
+
     override fun requestSync() {
         session.requestSync()
     }
@@ -122,6 +132,9 @@ private fun ListenTogetherState.toDomain() =
         positionAt = lastActionServerTime,
         pendingJoinCode = pendingJoinCode,
         error = error,
+        guestControl = guestControl,
+        shuffle = shuffle,
+        repeat = repeat,
     )
 
 private fun ConnectionState.toDomain(): RoomConnection =

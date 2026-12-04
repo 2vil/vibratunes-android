@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.TimeSource
 
 private const val TAG = "ListenTogetherSession"
 
@@ -82,6 +83,11 @@ data class ListenTogetherState(
     val pendingJoinCode: String? = null,
     /** Set once and cleared by the UI, so a transient failure cannot wedge the screen. */
     val error: String? = null,
+    /** The host lets guests control playback: a guest's controls and queue edits go to the host. */
+    val guestControl: Boolean = false,
+    /** The host's shuffle and repeat ("off" | "all" | "one"; empty until the host says), for a guest's buttons. */
+    val shuffle: Boolean = false,
+    val repeat: String = "",
 ) {
     val inRoom: Boolean get() = roomCode != null
     val isConnected: Boolean get() = connection is ConnectionState.Connected
@@ -116,6 +122,21 @@ class ListenTogetherSession(
 
     /** The name of each person let in by [setAutoAdmit]'s rule, once they are actually in. */
     val admitted: SharedFlow<String> = _admitted.asSharedFlow()
+
+    /**
+     * Host: let guests play, pause, skip, seek and edit the queue. A preference like [autoAdmit]:
+     * each host announces it on taking the role, since the server drops it on a host change.
+     */
+    @Volatile
+    private var allowGuests = false
+
+    private val guestGate = GuestControlGate()
+    private val clock = TimeSource.Monotonic.markNow()
+
+    private val _guestControls = MutableSharedFlow<RemoteAction>(extraBufferCapacity = 16)
+
+    /** Host: a guest's control that [GuestControlGate] let through, for the bridge to run as its own tap. */
+    val guestControls: SharedFlow<RemoteAction> = _guestControls.asSharedFlow()
 
     private var pump: Job? = null
 
@@ -182,6 +203,37 @@ class ListenTogetherSession(
         }
     }
 
+    /** Host: let guests control playback, or stop. Sent at once when hosting, on taking the role otherwise. */
+    fun setAllowGuests(on: Boolean) {
+        allowGuests = on
+        announceGuestControl()
+    }
+
+    /**
+     * As host, brings the room's flag to our choice: on taking the role (the server starts every
+     * host at off) and on a reconnect (a change made while the socket was down was lost). An old
+     * server ignores the message.
+     */
+    private fun announceGuestControl() {
+        val s = _state.value
+        if (!s.inRoom || !s.isHost || s.guestControl == allowGuests) return
+        val on = allowGuests
+        _state.update { it.copy(guestControl = on) }
+        launch { client.send(MessageTypes.SET_GUEST_CONTROL, GuestControlPayload(on)) }
+    }
+
+    /**
+     * Guest, in a room whose host lets guests control it: sends [action] to the host, whose app runs
+     * it and broadcasts the result. False otherwise (also with no live socket), and the caller goes
+     * on as before.
+     */
+    fun guestControl(action: RemoteAction): Boolean {
+        val s = _state.value
+        if (!s.inRoom || s.isHost || !s.guestControl || !s.isConnected) return false
+        launch { client.send(MessageTypes.REMOTE, RemotePayload(action)) }
+        return true
+    }
+
     fun rejectJoin(userId: String) =
         launch {
             client.send(MessageTypes.REJECT_JOIN, RejectJoinPayload(userId = userId))
@@ -227,6 +279,9 @@ class ListenTogetherSession(
         queueTitle: String = "",
         /** change_track only: whether the new track plays. */
         playing: Boolean? = null,
+        /** change_track: the host's shuffle and repeat, for the guests' buttons. */
+        shuffle: Boolean? = null,
+        repeat: String? = null,
     ) = launch {
         client.send(
             MessageTypes.PLAYBACK_ACTION,
@@ -243,14 +298,18 @@ class ListenTogetherSession(
                 queue = queue,
                 queueTitle = queueTitle,
                 capturedAtServerTime = client.serverNow() ?: 0L,
+                shuffle = shuffle,
+                repeat = repeat,
             ),
         )
     }
 
-    /** Publishes the whole queue. Host only; guests take the host's order verbatim. */
+    /** Publishes what comes next, with the host's shuffle and repeat. Host only; guests take the host's order verbatim. */
     fun sendQueue(
         tracks: List<TrackInfo>,
         queueTitle: String,
+        shuffle: Boolean,
+        repeat: String,
     ) = launch {
         client.send(
             MessageTypes.PLAYBACK_ACTION,
@@ -259,6 +318,8 @@ class ListenTogetherSession(
                 queue = tracks,
                 queueTitle = queueTitle,
                 capturedAtServerTime = client.serverNow() ?: 0L,
+                shuffle = shuffle,
+                repeat = repeat,
             ),
         )
     }
@@ -329,6 +390,7 @@ class ListenTogetherSession(
                         members = listOf(RoomMember(p.userId, pendingUsername, isHost = true, isConnected = true)),
                     )
                 }
+                announceGuestControl()
             }
 
             MessageTypes.JOIN_APPROVED -> {
@@ -347,8 +409,29 @@ class ListenTogetherSession(
                         currentTrack = p.state?.currentTrack,
                         isPlaying = p.state?.isPlaying ?: false,
                         position = p.state?.position ?: 0L,
+                        guestControl = p.state?.guestControl ?: false,
+                        shuffle = p.state?.shuffle ?: false,
+                        repeat = p.state?.repeat.orEmpty(),
                     )
                 }
+            }
+
+            // The server's flag is the truth after a drop; as host, ours may need sending again.
+            MessageTypes.RECONNECTED -> {
+                val st = (payload as? ReconnectedPayload)?.state ?: return
+                _state.update { it.copy(guestControl = st.guestControl, shuffle = st.shuffle, repeat = st.repeat.ifEmpty { it.repeat }) }
+                announceGuestControl()
+            }
+
+            MessageTypes.GUEST_CONTROL -> {
+                val p = payload as? GuestControlPayload ?: return
+                _state.update { it.copy(guestControl = p.on) }
+            }
+
+            MessageTypes.REMOTE -> {
+                val action = (payload as? RemotePayload)?.action ?: return
+                val now = clock.elapsedNow().inWholeMilliseconds
+                if (guestGate.admit(_state.value.isHost, allowGuests, action, now)) _guestControls.tryEmit(action)
             }
 
             MessageTypes.JOIN_REJECTED ->
@@ -412,8 +495,11 @@ class ListenTogetherSession(
                     s.copy(
                         isHost = p.newHostId == s.selfUserId,
                         members = s.members.map { it.copy(isHost = it.userId == p.newHostId) },
+                        // The server drops it with the role; the new host sets it again if they want.
+                        guestControl = false,
                     )
                 }
+                announceGuestControl()
             }
 
             MessageTypes.KICKED ->
@@ -437,6 +523,9 @@ class ListenTogetherSession(
                         // command's time, positionAt added the time since then a second time and a
                         // guest resuming from a pause landed that far ahead of the room.
                         lastActionServerTime = p.lastUpdate,
+                        guestControl = p.guestControl,
+                        shuffle = p.shuffle,
+                        repeat = p.repeat.ifEmpty { it.repeat },
                     )
                 }
             }
@@ -459,6 +548,8 @@ class ListenTogetherSession(
                         // sync_queue carries no time either, so the position above keeps its own.
                         lastActionServerTime =
                             if (p.action == PlaybackActions.SYNC_QUEUE) it.lastActionServerTime else p.capturedAtServerTime,
+                        shuffle = p.shuffle ?: it.shuffle,
+                        repeat = p.repeat ?: it.repeat,
                     )
                 }
             }
@@ -497,6 +588,40 @@ class ListenTogetherSession(
      * host has to appear in their own member list like everyone else.
      */
     private var pendingUsername: String = ""
+}
+
+/**
+ * Host: which guest controls to run. Only what a guest's player and queue send; adding goes through
+ * suggestions, and replacing the queue, clearing it and Autoplay stay the host's. At most one track
+ * change per [GUEST_SKIP_GAP_MS], since each is a stream resolve on the host's IP: a guest holding
+ * Next must not turn into a burst of them.
+ */
+internal class GuestControlGate {
+    private var lastSkipAt: Long? = null
+
+    fun admit(
+        isHost: Boolean,
+        allowGuests: Boolean,
+        action: RemoteAction,
+        nowMs: Long,
+    ): Boolean {
+        if (!isHost || !allowGuests) return false
+        return when (action) {
+            RemoteAction.Play, RemoteAction.Pause, is RemoteAction.Seek, is RemoteAction.Remove, is RemoteAction.Move,
+            is RemoteAction.SetShuffle, is RemoteAction.SetRepeat,
+            -> true
+            RemoteAction.Next, RemoteAction.Previous, is RemoteAction.PlayIndex -> {
+                if (lastSkipAt?.let { nowMs - it < GUEST_SKIP_GAP_MS } == true) return false
+                lastSkipAt = nowMs
+                true
+            }
+            else -> false
+        }
+    }
+
+    companion object {
+        const val GUEST_SKIP_GAP_MS = 500L
+    }
 }
 
 internal enum class JoinAnswer { APPROVE, ASK, KNOWN }

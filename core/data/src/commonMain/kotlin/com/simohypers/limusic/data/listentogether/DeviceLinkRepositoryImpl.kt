@@ -194,30 +194,7 @@ class DeviceLinkRepositoryImpl(
     override fun remote(
         action: LinkRemote,
         to: String?,
-    ) = session.remote(
-        when (action) {
-            LinkRemote.Play -> RemoteAction.Play
-            LinkRemote.Pause -> RemoteAction.Pause
-            LinkRemote.Next -> RemoteAction.Next
-            LinkRemote.Previous -> RemoteAction.Previous
-            is LinkRemote.Seek -> RemoteAction.Seek(action.positionMs)
-            is LinkRemote.SetVolume -> RemoteAction.SetVolume(action.volume.coerceIn(0f, 1f).toDouble())
-            is LinkRemote.PlayTrack -> RemoteAction.PlayTrack(action.track.toProtocol())
-            is LinkRemote.PlayTracks ->
-                RemoteAction.PlayTracks(action.tracks.map { it.toProtocol() }, action.start, action.sourceId, action.sourceName, action.shuffle)
-            is LinkRemote.PlayIndex -> RemoteAction.PlayIndex(action.index, action.id)
-            is LinkRemote.Remove -> RemoteAction.Remove(action.index, action.id)
-            is LinkRemote.Move -> RemoteAction.Move(action.from, action.to)
-            is LinkRemote.PlayNext -> RemoteAction.PlayNext(action.tracks.map { it.toProtocol() }, action.from)
-            is LinkRemote.AddToQueue -> RemoteAction.AddToQueue(action.tracks.map { it.toProtocol() }, action.from)
-            LinkRemote.ClearQueued -> RemoteAction.ClearQueued
-            is LinkRemote.SetShuffle -> RemoteAction.SetShuffle(action.on)
-            is LinkRemote.SetRepeat -> RemoteAction.SetRepeat(action.mode)
-            is LinkRemote.SetAutoplay -> RemoteAction.SetAutoplay(action.on)
-            LinkRemote.TakeOver -> RemoteAction.TakeOver
-        },
-        to,
-    )
+    ) = session.remote(action.toProtocol(), to)
 
     override fun continueHere() = bridge.continueHere()
 
@@ -314,6 +291,29 @@ private fun LinkState.toDomain(paired: Boolean): DeviceLink {
 }
 
 private fun TrackInfo.toRoomTrack() = RoomTrack(id, title, artist, album, duration, thumbnail)
+
+/** Also a Listen Together guest's control for the host: the same message. */
+internal fun LinkRemote.toProtocol(): RemoteAction =
+    when (this) {
+        LinkRemote.Play -> RemoteAction.Play
+        LinkRemote.Pause -> RemoteAction.Pause
+        LinkRemote.Next -> RemoteAction.Next
+        LinkRemote.Previous -> RemoteAction.Previous
+        is LinkRemote.Seek -> RemoteAction.Seek(positionMs)
+        is LinkRemote.SetVolume -> RemoteAction.SetVolume(volume.coerceIn(0f, 1f).toDouble())
+        is LinkRemote.PlayTrack -> RemoteAction.PlayTrack(track.toProtocol())
+        is LinkRemote.PlayTracks -> RemoteAction.PlayTracks(tracks.map { it.toProtocol() }, start, sourceId, sourceName, shuffle)
+        is LinkRemote.PlayIndex -> RemoteAction.PlayIndex(index, id)
+        is LinkRemote.Remove -> RemoteAction.Remove(index, id)
+        is LinkRemote.Move -> RemoteAction.Move(from, to)
+        is LinkRemote.PlayNext -> RemoteAction.PlayNext(tracks.map { it.toProtocol() }, from)
+        is LinkRemote.AddToQueue -> RemoteAction.AddToQueue(tracks.map { it.toProtocol() }, from)
+        LinkRemote.ClearQueued -> RemoteAction.ClearQueued
+        is LinkRemote.SetShuffle -> RemoteAction.SetShuffle(on)
+        is LinkRemote.SetRepeat -> RemoteAction.SetRepeat(mode)
+        is LinkRemote.SetAutoplay -> RemoteAction.SetAutoplay(on)
+        LinkRemote.TakeOver -> RemoteAction.TakeOver
+    }
 
 private fun RoomTrack.toProtocol() =
     TrackInfo(id = id, title = title, artist = artist, album = album, duration = durationMs, thumbnail = thumbnail)

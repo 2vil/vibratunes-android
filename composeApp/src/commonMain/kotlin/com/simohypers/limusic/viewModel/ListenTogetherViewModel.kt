@@ -81,6 +81,18 @@ class ListenTogetherViewModel(
             dataStore.putString(ListenTogetherPrefs.AUTO_ADMIT, if (on) DataStoreManager.TRUE else DataStoreManager.FALSE)
         }
 
+    /** Hosting: guests may play, pause, skip, seek and edit the queue. Saved, so it holds for every room. */
+    val allowGuests: StateFlow<Boolean> =
+        dataStore
+            .getString(ListenTogetherPrefs.GUEST_CONTROL)
+            .map { it == DataStoreManager.TRUE }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAllowGuests(on: Boolean) =
+        viewModelScope.launch {
+            dataStore.putString(ListenTogetherPrefs.GUEST_CONTROL, if (on) DataStoreManager.TRUE else DataStoreManager.FALSE)
+        }
+
     /** On the server picked in the ⋮ sheet. */
     fun host(name: String) = start(name, server = null) { repository.createRoom(name) }
 
