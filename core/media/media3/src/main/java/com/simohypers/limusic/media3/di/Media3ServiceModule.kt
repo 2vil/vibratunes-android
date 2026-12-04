@@ -55,6 +55,7 @@ import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
@@ -260,7 +261,13 @@ private fun provideResolvingDataSourceFactory(
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
 
-    return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
+    return ResolvingDataSource.Factory(cacheDataSourceFactory) { asked ->
+        // A song downloaded as another release's twin plays that release's copy.
+        val dataSpec =
+            asked.key
+                ?.let(DownloadTwins::saved)
+                ?.takeIf { it != asked.key && (it in AudioFiles.files.value || downloadCache.isFullyCached(it, 0L)) }
+                ?.let { asked.buildUpon().setKey(it).build() } ?: asked
         val mediaId = dataSpec.key ?: error("No media id")
         val videoId = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
         // A live broadcast reached a progressive source that was built before it was known to be
