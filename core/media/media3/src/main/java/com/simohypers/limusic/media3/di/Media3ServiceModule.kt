@@ -55,6 +55,7 @@ import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
@@ -101,7 +102,9 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import com.simohypers.limusic.cast.initCast
 import com.simohypers.limusic.cast.wrapWithCastPlayer
+import java.io.IOException
 import java.net.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -259,8 +262,25 @@ private fun provideResolvingDataSourceFactory(
     coroutineScope: CoroutineScope,
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
+    // Media id to the copy its read started on: two releases' files differ byte for byte, so a
+    // later chunk must not land in the other one.
+    val startedOn = ConcurrentHashMap<String, String>()
 
-    return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
+    return ResolvingDataSource.Factory(cacheDataSourceFactory) { asked ->
+        // A song downloaded as another release's twin plays that release's copy.
+        val dataSpec =
+            asked.key
+                ?.let(DownloadTwins::saved)
+                ?.takeIf { it != asked.key && (it in AudioFiles.files.value || downloadCache.isFullyCached(it, 0L)) }
+                ?.let { asked.buildUpon().setKey(it).build() } ?: asked
+        asked.key?.let { key ->
+            val copy = dataSpec.key ?: key
+            if (asked.position == 0L) {
+                startedOn[key] = copy
+            } else if (startedOn[key].let { it != null && it != copy }) {
+                throw IOException("$key: the copy it played from is gone")
+            }
+        }
         val mediaId = dataSpec.key ?: error("No media id")
         val videoId = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
         // A live broadcast reached a progressive source that was built before it was known to be

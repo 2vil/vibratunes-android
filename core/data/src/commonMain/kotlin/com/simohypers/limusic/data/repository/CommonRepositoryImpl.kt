@@ -1,5 +1,6 @@
 package com.simohypers.limusic.data.repository
 
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.data.db.MusicDatabase
 import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.data.io.fileSystem
@@ -193,7 +194,11 @@ internal class CommonRepositoryImpl(
             localDataSource.getMostPlayedSongs().map { songs ->
                 LibraryCollectionPreview(songs.size, songs.mapNotNull { it.thumbnails }.take(LIBRARY_ARTWORK))
             },
-            collectionPreview(localDataSource.countDownloadedSongs(), localDataSource.getDownloadedSongThumbnails(LIBRARY_ARTWORK)),
+            collectionPreview(
+                // Twins are downloaded songs the Downloaded list leaves out.
+                combine(localDataSource.countDownloadedSongs(), DownloadTwins.map) { n, twins -> (n - twins.size).coerceAtLeast(0) },
+                localDataSource.getDownloadedSongThumbnails(LIBRARY_ARTWORK),
+            ),
         ) { favorite, followed, mostPlayed, downloaded ->
             LibraryOverview(favorite, followed, mostPlayed, downloaded)
         }.distinctUntilChanged()

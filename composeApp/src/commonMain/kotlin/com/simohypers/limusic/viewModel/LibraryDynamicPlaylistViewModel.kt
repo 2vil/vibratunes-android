@@ -1,6 +1,7 @@
 package com.simohypers.limusic.viewModel
 
 import androidx.lifecycle.viewModelScope
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.Config
 import com.simohypers.limusic.common.Config.REMOVED_SONG_DATE_TIME
 import com.simohypers.limusic.domain.data.entities.ArtistEntity
@@ -86,7 +87,11 @@ class LibraryDynamicPlaylistViewModel(
                         combine(
                             reread(songRepository.downloadedVideoIds()) { songRepository.getDownloadedSongs() },
                             downloadSort,
-                        ) { list, sort -> list.orEmpty().sortedByDescending { it.downloadedAt ?: REMOVED_SONG_DATE_TIME }.sortedBy(sort) }
+                            DownloadTwins.map,
+                        ) { list, sort, twins ->
+                            // A twin plays another release's copy, which is listed already.
+                            list.orEmpty().filterNot { it.videoId in twins }.sortedByDescending { it.downloadedAt ?: REMOVED_SONG_DATE_TIME }.sortedBy(sort)
+                        }
                     LibraryDynamicPlaylistType.MostPlayed ->
                         songRepository.getMostPlayedSongs().map { list -> list.sortedByDescending { it.totalPlayTime } }
                     is LibraryDynamicPlaylistType.ArtistLiked ->

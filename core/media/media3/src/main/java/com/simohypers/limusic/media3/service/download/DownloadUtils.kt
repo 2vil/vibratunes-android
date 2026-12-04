@@ -32,6 +32,9 @@ import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadFolder
+import com.simohypers.limusic.common.DownloadTwins
+import com.simohypers.limusic.domain.data.entities.isTwinOf
 import com.simohypers.limusic.media3.service.mediasourcefactory.StreamUnreachableException
 import com.simohypers.limusic.media3.service.mediasourcefactory.isNetworkFailure
 import com.simohypers.limusic.domain.extension.now
@@ -232,16 +235,74 @@ internal class DownloadUtils(
             withContext(Dispatchers.Main) {
                 songs
                     .distinctBy { it.videoId }
-                    .filter { songState(it.videoId) == DownloadState.STATE_NOT_DOWNLOADED }
+                    .filter { songState(it.videoId) == DownloadState.STATE_NOT_DOWNLOADED && it.videoId !in DownloadTwins.map.value }
                     .partition { PlaybackRefusals.reasonFor(it.videoId) != null || it.videoId in PlaybackRefusals.refusedDownloads.value }
             }
-        if (wanted.isNotEmpty()) {
-            val requests = wanted.map { request(it.videoId, it.title) }
+        val twins = twinsOf(wanted)
+        if (twins.isNotEmpty()) {
+            Logger.i("Download", "${twins.size} song(s) already saved as another release")
+            songRepository.updateDownloadStates(twins.keys.toList(), DownloadState.STATE_DOWNLOADED)
+            coroutineScope.launch {
+                wanted.filter { it.videoId in twins }.forEach { song ->
+                    saveCover(song.thumbnails)
+                    saveLyrics(song)
+                }
+            }
+        }
+        val fetched = wanted.filterNot { it.videoId in twins }
+        if (fetched.isNotEmpty()) {
+            val requests = fetched.map { request(it.videoId, it.title) }
             withContext(Dispatchers.Main) { requests.forEach(downloadManager::addDownload) }
             // Added straight to the manager; the service only has to be up to keep them going in the background.
             DownloadService.start(context, MusicDownloadService::class.java)
         }
         return refused.map { it.videoId }
+    }
+
+    /**
+     * Makes each of [songs] whose recording is already downloaded under another release a twin of
+     * that download; returns them. On the main thread, so no copy goes between the match and the twin.
+     * shortcut: twins queued together both download; the next launch's [mergeTwins] keeps one.
+     */
+    private suspend fun twinsOf(songs: List<SongEntity>): Map<String, String> {
+        if (songs.isEmpty()) return emptyMap()
+        val saved = songRepository.getDownloadedSongs().first().orEmpty()
+        return withContext(Dispatchers.Main) {
+            val copies = saved.filter { states[it.videoId] == Download.STATE_COMPLETED }.groupBy { it.title.trim().lowercase() }
+            songs
+                .mapNotNull { song -> copies[song.title.trim().lowercase()]?.firstOrNull(song::isTwinOf)?.let { song.videoId to it.videoId } }
+                .toMap()
+                .also(DownloadFolder::twin)
+        }
+    }
+
+    /**
+     * At launch: drops twins whose copy went while the app was closed, and keeps one copy of each
+     * recording downloaded more than once, the oldest. The others become its twins and their copies go.
+     */
+    private suspend fun mergeTwins() {
+        val saved = songRepository.getDownloadedSongs().first().orEmpty()
+        withContext(Dispatchers.Main) {
+            val stale = DownloadTwins.map.value.filterValues { states[it] != Download.STATE_COMPLETED }.keys
+            DownloadFolder.untwin(stale)
+            // Stale ones become not downloaded; the rest are marked downloaded again, whatever reset them.
+            (stale + DownloadTwins.map.value.keys).forEach(::write)
+            val kept = HashMap<String, MutableList<SongEntity>>()
+            val merged = HashMap<String, String>()
+            saved
+                .filter { states[it.videoId] == Download.STATE_COMPLETED }
+                .sortedBy { it.downloadedAt }
+                .forEach { song ->
+                    val same = kept.getOrPut(song.title.trim().lowercase()) { mutableListOf() }
+                    val copy = same.firstOrNull(song::isTwinOf)
+                    if (copy != null) merged[song.videoId] = copy.videoId else same += song
+                }
+            if (merged.isEmpty()) return@withContext
+            Logger.i("Download", "${merged.size} song(s) downloaded twice as another release: keeping one copy")
+            // Twins first, so the removals below keep these songs downloaded.
+            DownloadFolder.twin(merged + DownloadTwins.map.value.filterValues { it in merged }.mapValues { merged.getValue(it.value) })
+            merged.keys.forEach(downloadManager::removeDownload)
+        }
     }
 
     private fun request(
@@ -254,6 +315,13 @@ internal class DownloadUtils(
         .build()
 
     override fun removeDownload(videoId: String) {
+        if (videoId in DownloadTwins.map.value) {
+            mainScope.launch {
+                DownloadFolder.untwin(listOf(videoId))
+                write(videoId)
+            }
+            return
+        }
         DownloadService.sendRemoveDownload(
             context,
             MusicDownloadService::class.java,
@@ -264,9 +332,14 @@ internal class DownloadUtils(
 
     override suspend fun releaseDownloads(videoIds: List<String>) {
         val kept = songRepository.keptVideoIds()
-        val released = videoIds.filterNot { it in kept }
         withContext(Dispatchers.Main) {
-            released.forEach(downloadManager::removeDownload)
+            // A copy stays while a twin it plays for is kept. Read here, where twins are made.
+            val serving = DownloadTwins.map.value.filterKeys { it in kept }.values.toSet()
+            val released = videoIds.filterNot { it in kept || it in serving }
+            val (twins, copies) = released.partition { it in DownloadTwins.map.value }
+            DownloadFolder.untwin(twins)
+            twins.forEach(::write)
+            copies.forEach(downloadManager::removeDownload)
         }
     }
 
@@ -323,13 +396,17 @@ internal class DownloadUtils(
         }
     }
 
-    /** The song's state in [DownloadState] terms. */
+    /** The song's state in [DownloadState] terms. A twin is downloaded, even while its own old copy goes. */
     private fun songState(songId: String): Int =
-        when (states[songId]) {
-            null, Download.STATE_FAILED -> DownloadState.STATE_NOT_DOWNLOADED
-            Download.STATE_COMPLETED -> DownloadState.STATE_DOWNLOADED
-            Download.STATE_DOWNLOADING -> DownloadState.STATE_DOWNLOADING
-            else -> DownloadState.STATE_PREPARING
+        if (songId in DownloadTwins.map.value) {
+            DownloadState.STATE_DOWNLOADED
+        } else {
+            when (states[songId]) {
+                null, Download.STATE_FAILED -> DownloadState.STATE_NOT_DOWNLOADED
+                Download.STATE_COMPLETED -> DownloadState.STATE_DOWNLOADED
+                Download.STATE_DOWNLOADING -> DownloadState.STATE_DOWNLOADING
+                else -> DownloadState.STATE_PREPARING
+            }
         }
 
     /**
@@ -428,6 +505,7 @@ internal class DownloadUtils(
                 Logger.i("Download", "${ids.size} audio file(s) gone from their folder")
                 withContext(Dispatchers.Main) { ids.forEach(downloadManager::removeDownload) }
             }
+            mergeTwins()
             // At launch and on each new pick: the downloads that aren't where downloads live.
             AudioFiles.folder.collectLatest { audioFiles.moveAll() }
         }
@@ -498,6 +576,11 @@ internal class DownloadUtils(
                     states.remove(id)
                     coroutineScope.launch { audioFiles.delete(id) }
                     updateQueue()
+                    // The twins this copy played for are downloads no more; a copy merged into its
+                    // twin (mergeTwins) stays downloaded.
+                    val orphans = DownloadTwins.map.value.filterValues { it == id }.keys
+                    DownloadFolder.untwin(orphans)
+                    orphans.forEach(::write)
                     write(id)
                 }
 

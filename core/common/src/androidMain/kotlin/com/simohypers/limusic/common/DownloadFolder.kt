@@ -1,6 +1,7 @@
 package com.simohypers.limusic.common
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.AtomicFile
 import kotlinx.coroutines.flow.update
 import java.io.File
@@ -12,10 +13,12 @@ import java.util.Base64
  * as audio files. The pick is a folder on this phone, so it sits in shared preferences, out of
  * DataStore and the backup zip. The index, files/audio_files.tsv, lists each song kept as a file:
  * a line per save, and a bare video id when the song's file is gone. Later lines win; a tail with
- * no newline was cut short by a crash and is dropped.
+ * no newline was cut short by a crash and is dropped. [DownloadTwins] sit in their own shared
+ * preferences: they point at downloads on this phone, like the index.
  */
 object DownloadFolder {
     private lateinit var index: File
+    private lateinit var twins: SharedPreferences
 
     private fun prefs(context: Context) = context.getSharedPreferences("download_folder", Context.MODE_PRIVATE)
 
@@ -23,6 +26,8 @@ object DownloadFolder {
     @Synchronized
     fun load(context: Context) {
         index = context.filesDir.resolve("audio_files.tsv")
+        twins = context.getSharedPreferences("download_twins", Context.MODE_PRIVATE)
+        DownloadTwins.map.value = twins.all.mapNotNull { (id, copy) -> (copy as? String)?.let { id to it } }.toMap()
         AudioFiles.folder.value = prefs(context).getString("audio_files", null)
         val atomic = AtomicFile(index)
         // readFully gets the last whole index back if a compaction was cut off.
@@ -79,6 +84,21 @@ object DownloadFolder {
     fun forget(videoIds: Collection<String>) {
         index.appendText(videoIds.joinToString("") { "$it\n" })
         AudioFiles.files.update { it - videoIds.toSet() }
+    }
+
+    /** Each twin (video id) now plays its copy's download (video id). */
+    @Synchronized
+    fun twin(pairs: Map<String, String>) {
+        if (pairs.isEmpty()) return
+        twins.edit().apply { pairs.forEach { (id, copy) -> putString(id, copy) } }.commit()
+        DownloadTwins.map.update { it + pairs }
+    }
+
+    @Synchronized
+    fun untwin(videoIds: Collection<String>) {
+        if (videoIds.isEmpty()) return
+        twins.edit().apply { videoIds.forEach { remove(it) } }.commit()
+        DownloadTwins.map.update { it - videoIds.toSet() }
     }
 
     // File names can't hold a tab or a newline (AudioFiles.name), and a uri is percent-encoded.

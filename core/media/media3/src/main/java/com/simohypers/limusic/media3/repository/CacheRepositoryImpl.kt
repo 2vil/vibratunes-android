@@ -3,6 +3,7 @@ package com.simohypers.limusic.media3.repository
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.SimpleCache
 import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.Config
 import com.simohypers.limusic.domain.repository.CacheRepository
 
@@ -54,7 +55,9 @@ internal class CacheRepositoryImpl(
                 playerCache.keys.toList()
             }
             Config.DOWNLOAD_CACHE -> {
-                downloadCache.keys.toList() + AudioFiles.files.value.keys
+                val keys = downloadCache.keys + AudioFiles.files.value.keys
+                // A twin counts while the copy it plays is there.
+                (keys + DownloadTwins.map.value.filterValues { it in keys }.keys).toList()
             }
             Config.CANVAS_CACHE -> {
                 canvasCache.keys.toList()
