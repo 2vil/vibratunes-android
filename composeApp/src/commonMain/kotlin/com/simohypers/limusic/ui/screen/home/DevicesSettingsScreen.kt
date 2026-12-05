@@ -56,10 +56,11 @@ import com.simohypers.limusic.domain.mediaservice.handler.MediaPlayerHandler
 import com.simohypers.limusic.ui.component.CodeInput
 import com.simohypers.limusic.ui.component.SettingSheet
 import com.simohypers.limusic.ui.component.codeOf
+import com.simohypers.limusic.ui.icon.QrCode
+import com.simohypers.limusic.ui.icon.QrCodeScanner
 import com.simohypers.limusic.ui.icon.Computer
 import com.simohypers.limusic.ui.icon.MoreVert
 import com.simohypers.limusic.ui.icon.LimusicIcons
-import com.simohypers.limusic.ui.icon.QrCodeScanner
 import com.simohypers.limusic.ui.icon.Smartphone
 import com.simohypers.limusic.ui.theme.typo
 import com.simohypers.limusic.viewModel.DeviceLinkViewModel

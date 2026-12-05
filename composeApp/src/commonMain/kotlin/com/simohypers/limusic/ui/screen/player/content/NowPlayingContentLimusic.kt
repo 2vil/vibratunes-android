@@ -124,18 +124,22 @@ import com.simohypers.limusic.ui.icon.PlaylistAdd
 import com.simohypers.limusic.ui.icon.QueueMusic
 import com.simohypers.limusic.ui.icon.Repeat
 import com.simohypers.limusic.ui.icon.RepeatOne
-import com.simohypers.limusic.ui.icon.Shuffle
+import com.simohypers.limusic.ui.icon.shuffleIcon
 import com.simohypers.limusic.ui.component.doubleTapToLike
+import com.simohypers.limusic.ui.component.TitleWithSuggestedMark
 import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Comment
 import com.simohypers.limusic.ui.icon.SkipNext
 import com.simohypers.limusic.ui.icon.SkipPrevious
 import com.simohypers.limusic.ui.screen.player.content.immersive.AudioOutputSheetHost
+import com.simohypers.limusic.ui.screen.player.content.immersive.PreBlurredCover
 import com.simohypers.limusic.ui.screen.player.content.expressive.WavySeekBar
 import com.simohypers.limusic.ui.theme.typo
 import com.simohypers.limusic.viewModel.UIEvent
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.comments
 import limusic.composeapp.generated.resources.lyrics
 import limusic.composeapp.generated.resources.now_playing
 import limusic.composeapp.generated.resources.waiting_for_network
@@ -145,6 +149,10 @@ private val ArtworkShape get() = rounded(16.dp)
 private val SmallShape get() = rounded(12.dp)
 private val FROST_BLUR = 80.dp
 private const val FROST_DECODE_PX = 256
+
+// How much smaller than its box a pre-blurred frosted cover is blurred (PagerFrostedCover): at an
+// 80dp blur nothing finer than an eighth survives, the same reasoning as Immersive's backdrop.
+private const val FROST_PRE_BLUR_DOWNSCALE = 8
 
 // How far past the touch slop a drag up the cover goes before it opens the queue.
 private val SWIPE_UP = 40.dp
@@ -518,11 +526,19 @@ private fun NowPlayingSongHeader(
  * [FrostedCover] for the player: the covers of the pager page it is on and of the page sliding in,
  * the second over the first as far as the pager has slid, so the page changes with the cover on a
  * swipe or a skip. Each cover keeps its layer as the pager moves on, so none reloads mid-slide.
+ *
+ * With [preBlurred] (the Immersive style) each cover is blurred once when it loads, at an eighth of
+ * the box's size, and drawn as a plain bitmap stretched back up (PreBlurredCover), with a live blur at
+ * that size (LowResBlur) standing in until then: no full-screen RenderEffect layer per cover.
+ * Classic leaves it off and keeps the live blur.
  */
 @Composable
-private fun PagerFrostedCover(
+internal fun PagerFrostedCover(
     state: NowPlayingContentState,
     wash: Color,
+    washFrom: Float = 0.5f,
+    washTo: Float = 0.75f,
+    preBlurred: Boolean = false,
 ) {
     val pager = state.artworkPagerState
     val below by remember(pager) { derivedStateOf { pager.pageBelow() } }
@@ -530,10 +546,10 @@ private fun PagerFrostedCover(
         key(page) {
             // A queue without covers (nothing to page through) still has the song playing.
             val url = state.pageCover(page) ?: state.screenData.thumbnailURL.takeIf { page == state.currentOrderIndex }
-            FrostLayer(url, Modifier.graphicsLayer { alpha = if (page == below) 1f else pager.slidPast(below) })
+            FrostLayer(url, Modifier.graphicsLayer { alpha = if (page == below) 1f else pager.slidPast(below) }, preBlurred = preBlurred)
         }
     }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to wash.copy(alpha = 0.5f), 1f to wash.copy(alpha = 0.75f))))
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to wash.copy(alpha = washFrom), 1f to wash.copy(alpha = washTo))))
 }
 
 /**
@@ -554,30 +570,52 @@ internal fun FrostedCover(
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to wash.copy(alpha = washFrom), 1f to wash.copy(alpha = washTo))))
 }
 
-/** One cover, blurred to fill its box. */
+/** One cover, blurred to fill its box; with [preBlurred], blurred once and drawn as a bitmap (PagerFrostedCover). */
 @Composable
 private fun FrostLayer(
     thumbnail: String?,
     modifier: Modifier = Modifier,
+    preBlurred: Boolean = false,
 ) {
     var url by remember(thumbnail) { mutableStateOf(thumbnail) }
-    AsyncImage(
-        model =
-            ImageRequest
-                .Builder(LocalPlatformContext.current)
-                .data(url)
-                .diskCachePolicy(CachePolicy.ENABLED)
-                // Blurred this hard, a small decode looks the same and spares a full-screen bitmap.
-                .size(FROST_DECODE_PX)
-                .build(),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        onError = {
-            val fallback = url?.replace("maxresdefault", "hqdefault")
-            if (fallback != null && fallback != url) url = fallback
-        },
-        modifier = modifier.fillMaxSize().blur(FROST_BLUR, BlurredEdgeTreatment.Rectangle),
-    )
+    val request =
+        ImageRequest
+            .Builder(LocalPlatformContext.current)
+            .data(url)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            // Blurred this hard, a small decode looks the same and spares a full-screen bitmap.
+            .size(FROST_DECODE_PX)
+            .build()
+    val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            onError = {
+                val fallback = url?.replace("maxresdefault", "hqdefault")
+                if (fallback != null && fallback != url) url = fallback
+            },
+            modifier = coverModifier,
+        )
+    }
+    if (preBlurred) {
+        // From the same small decode. Until the blurred copy is ready (or when it fails) the live blur
+        // at the same small size stands in, not a full-screen one mid-swipe, and its onError moves on
+        // to the fallback url.
+        PreBlurredCover(
+            request = request,
+            radius = FROST_BLUR,
+            downscale = FROST_PRE_BLUR_DOWNSCALE,
+            modifier = modifier.fillMaxSize(),
+            decodeAtBlurSize = false,
+        ) {
+            LowResBlur(radius = FROST_BLUR, downscale = FROST_PRE_BLUR_DOWNSCALE, modifier = Modifier.fillMaxSize()) {
+                cover(Modifier.fillMaxSize())
+            }
+        }
+    } else {
+        cover(modifier.fillMaxSize().blur(FROST_BLUR, BlurredEdgeTreatment.Rectangle))
+    }
 }
 
 @Composable
@@ -749,13 +787,23 @@ private fun TitleRow(
         Column(Modifier.weight(1f)) {
             // Like sits on the title's line, not between title and artist.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = state.screenData.nowPlayingTitle,
-                    style = typo().titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f).basicMarquee().clickable(onClick = actions.onNavigateToAlbum),
-                )
+                TitleWithSuggestedMark(state.suggested, Modifier.weight(1f), size = 16.dp) { weight ->
+                    Text(
+                        text = state.screenData.nowPlayingTitle,
+                        style = typo().titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        modifier = weight.basicMarquee().clickable(onClick = actions.onNavigateToAlbum),
+                    )
+                }
+                IconButton(onClick = actions.onShowComments, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        LimusicIcons.Comment,
+                        contentDescription = stringResource(Res.string.comments),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
                 IconButton(onClick = { actions.onUIEvent(UIEvent.ToggleLike) }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         if (liked) LimusicIcons.Favorite else LimusicIcons.FavoriteBorder,
@@ -871,7 +919,7 @@ private fun BottomRow(
             active = control.repeatState !is RepeatState.None,
         ) { actions.onUIEvent(UIEvent.Repeat) }
         OutlinedButton(LimusicIcons.Lyrics, active = view == ClassicView.LYRICS, onClick = onLyrics)
-        OutlinedButton(LimusicIcons.Shuffle, active = control.isShuffle) { actions.onUIEvent(UIEvent.Shuffle) }
+        OutlinedButton(control.shuffleIcon, active = control.isShuffle) { actions.onUIEvent(UIEvent.Shuffle) }
         OutlinedButton(LimusicIcons.QueueMusic, active = view == ClassicView.QUEUE, onClick = onQueue)
         Spacer(Modifier.weight(1f))
         FilledButton(LimusicIcons.MoreVert, Modifier.size(46.dp), CircleShape, onClick = actions.onShowMoreSheet)

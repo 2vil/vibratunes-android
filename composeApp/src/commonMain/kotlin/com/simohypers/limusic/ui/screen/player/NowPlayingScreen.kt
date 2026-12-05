@@ -74,6 +74,7 @@ import com.simohypers.limusic.ui.component.AddToPlaylistModalBottomSheet
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.FullscreenLyricsSheet
 import com.simohypers.limusic.ui.component.InfoPlayerBottomSheet
+import com.simohypers.limusic.ui.component.comments.CommentsSheet
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.utils.toSongEntity
 import com.simohypers.limusic.ui.component.NowPlayingBottomSheet
@@ -337,19 +338,26 @@ fun NowPlayingScreenContent(
     // Do NOT use mediaItem.mediaId — it carries the "Video" prefix for video items.
     val nowPlayingVideoId: String? = nowPlayingState?.track?.videoId
     // currentOrderIndex() is a plain getter over the player, NOT Compose state, so it is read
-    // inside this remember block — whose keys (the queue, and the track now playing) are exactly
-    // the two things that can move the player's position. nowPlayingState is published FROM the
-    // player's own transition callback, so by the time nowPlayingVideoId changes here the player
-    // index has already moved; reading it any earlier would sample the outgoing track.
-    val currentOrderIndex by remember(artworkQueue, nowPlayingVideoId) {
+    // inside this remember block, keyed on what can move it: the queue, the track now playing, and
+    // the handler's own index. The index key is for a queue holding one song twice: moving from one
+    // copy to the other changes neither the track nor (often) the queue's value, and without it the
+    // pager, the mini player and Immersive's "up next" stayed on the copy that had stopped.
+    // The index moves first on a jump (the handler sets it before the player loads the new track),
+    // the track first when a song ends; deriveOrderIndex checks one against the other and, in the
+    // gap, keeps the page it last showed rather than sampling the outgoing track.
+    val playerOrderIndex by mediaPlayerHandler.currentSongIndex.collectAsStateWithLifecycle()
+    val shownOrderIndex = remember { intArrayOf(-1) }
+    val currentOrderIndex by remember(artworkQueue, nowPlayingVideoId, playerOrderIndex) {
         derivedStateOf {
             deriveOrderIndex(
                 queue = artworkQueue,
                 nowPlayingVideoId = nowPlayingVideoId,
                 playerOrderIndex = mediaPlayerHandler.currentOrderIndex(),
+                previousOrderIndex = shownOrderIndex[0],
             )
         }
     }
+    SideEffect { shownOrderIndex[0] = currentOrderIndex }
     // Single PagerState — the unified ArtworkPager renders BOTH the fullscreen canvas
     // background and the centered square thumbnail in each page, so we don't need two
     // pagers + state mirroring.
@@ -512,6 +520,8 @@ fun NowPlayingScreenContent(
         mutableStateOf(false)
     }
 
+    var showComments by rememberSaveable { mutableStateOf(false) }
+
     // NEW: Add to Playlist state
     var showAddToPlaylistDirectly by rememberSaveable {
         mutableStateOf(false)
@@ -587,7 +597,8 @@ fun NowPlayingScreenContent(
         if (!isSliding) {
             sliderValue =
                 if (timelineState.total > 0L) {
-                    timelineState.current.toFloat() * 100 / timelineState.total.toFloat()
+                    // Clamped: a stale or unknown (-1) position must not push the thumb off the bar.
+                    (timelineState.current.toFloat() * 100 / timelineState.total.toFloat()).coerceIn(0f, 100f)
                 } else {
                     0f
                 }
@@ -704,7 +715,8 @@ fun NowPlayingScreenContent(
     if (screenDataState.lyricsData != null && controllerState.isPlaying) {
         KeepScreenOn()
     }
-    val twin = artworkQueue.getOrNull(currentOrderIndex)?.takeIf { it.videoId == nowPlayingVideoId }?.counterpart
+    val playingRow = artworkQueue.getOrNull(currentOrderIndex)?.takeIf { it.videoId == nowPlayingVideoId }
+    val twin = playingRow?.counterpart
     // ponytail: one height for all three styles, scaled by the font size because their controls
     // grow with it and the cover takes the cut. Raise it if a style still overflows.
     val isShort = getScreenSizeInfo().hDP < SHORT_WINDOW_DP * LocalDensity.current.fontScale
@@ -742,6 +754,7 @@ fun NowPlayingScreenContent(
             // video with no other version gets it too, to show or hide its picture.
             canSwitchVersion = videosOn && (screenDataState.isVideo || twin != null),
             isShort = isShort,
+            suggested = playingRow?.suggested == true,
         )
     val actions =
         NowPlayingContentActions(
@@ -793,6 +806,7 @@ fun NowPlayingScreenContent(
             onShowMoreSheet = { showSheet = true },
             onShowQueue = { showQueueBottomSheet = true },
             onShowInfo = { showInfoBottomSheet = true },
+            onShowComments = { showComments = true },
             onShowAddToPlaylist = { showAddToPlaylistDirectly = true },
             onShowFullscreenLyrics = { showFullscreenLyrics = true },
             onShowVoteDialog = {},
@@ -848,6 +862,15 @@ fun NowPlayingScreenContent(
             song = null, // Auto set now playing
             setSleepTimerEnable = true,
             onShowInfo = { showInfoBottomSheet = true },
+            // Classic has its own button beside the heart.
+            onShowComments =
+                if (nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_M3_EXPRESSIVE ||
+                    nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_IMMERSIVE
+                ) {
+                    { showComments = true }
+                } else {
+                    null
+                },
         )
     }
 
@@ -880,6 +903,21 @@ fun NowPlayingScreenContent(
                 showInfoBottomSheet = false
             },
         )
+    }
+
+    if (showComments) {
+        nowPlayingVideoId?.let { videoId ->
+            CommentsSheet(
+                videoId = videoId,
+                title = screenDataState.nowPlayingTitle,
+                durationMs = timelineState.total,
+                onSeek = { secs ->
+                    val total = timelineState.total
+                    if (total > 0) sharedViewModel.onUIEvent(UIEvent.UpdateProgress((secs * 1000f * 100 / total).coerceIn(0f, 100f)))
+                },
+                onDismiss = { showComments = false },
+            )
+        }
     }
 
     // NEW: Add to Playlist Bottom Sheet

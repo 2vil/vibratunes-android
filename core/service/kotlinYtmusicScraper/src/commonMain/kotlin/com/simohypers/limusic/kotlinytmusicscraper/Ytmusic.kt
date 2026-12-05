@@ -3,7 +3,6 @@ package com.simohypers.limusic.kotlinytmusicscraper
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.kotlinytmusicscraper.extractor.Extractor
 import com.simohypers.limusic.kotlinytmusicscraper.models.Context
-import com.simohypers.limusic.kotlinytmusicscraper.models.SongItem
 import com.simohypers.limusic.kotlinytmusicscraper.models.WatchEndpoint
 import com.simohypers.limusic.kotlinytmusicscraper.models.YouTubeClient
 import com.simohypers.limusic.kotlinytmusicscraper.models.YouTubeClient.Companion.ANDROID
@@ -24,7 +23,8 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.body.SubscribeBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.NextBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.PlayerBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.SearchBody
-import com.simohypers.limusic.kotlinytmusicscraper.models.response.DownloadProgress
+import com.simohypers.limusic.kotlinytmusicscraper.parser.closeToContributionsAction
+import com.simohypers.limusic.kotlinytmusicscraper.parser.createCollaborationInviteLinkAction
 import com.simohypers.limusic.kotlinytmusicscraper.utils.parseCookieString
 import com.simohypers.limusic.kotlinytmusicscraper.utils.sha1
 import com.simohypers.limusic.ktorext.curl.CurlLogger
@@ -54,6 +54,7 @@ import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -68,20 +69,21 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.io.readByteArray
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.serialization.XML
 import okio.FileSystem
 import okio.IOException
 import okio.Path
-import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.buffer
 import okio.use
@@ -91,7 +93,6 @@ private const val TAG = "YouTubeScraperClient"
 private const val DOWNLOAD_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-private const val DEFAULT_PARALLEL_DOWNLOADS = 4
 private const val CHUNK_SIZE = 1024L * 1024L // 1MB per chunk
 
 class Ytmusic {
@@ -102,18 +103,6 @@ class Ytmusic {
             encodeDefaults = true
         }
     private var httpClient = createClient()
-    private var downloadClient: HttpClient? = null
-
-    private fun getDownloadClient(): HttpClient =
-        downloadClient ?: HttpClient(getEngine()) {
-            expectSuccess = true
-            install(HttpRedirect) {
-                checkHttpMethod = false
-                allowHttpsDowngrade = true
-            }
-            // Disable logging for download - significantly improves performance
-            // Note: Don't install Logging plugin for download client
-        }.also { downloadClient = it }
 
     var cookiePath: Path? = null
 
@@ -284,6 +273,20 @@ class Ytmusic {
     /** BotGuard's tokens for this session and [videoId]; null without a session or a working minter. */
     suspend fun webPoTokens(videoId: String) = visitorData?.let { extractor.webPoTokens(videoId, it) }
 
+    /** The text of an HLS playlist at [url], or null when it is refused or does not come. Logs no URL. */
+    suspend fun fetchPlaylist(url: String): String? =
+        try {
+            httpClient.get(url).takeIf { it.status.isSuccess() }?.bodyAsText()
+        } catch (e: ResponseException) {
+            Logger.w(TAG, "HLS playlist refused: ${e.response.status}")
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "HLS playlist fetch failed: ${e.javaClass.simpleName}")
+            null
+        }
+
     /**
      * Will googlevideo serve [url] all the way to the end? Asks for its last 256 bytes, the one
      * request that tells a whole stream from one capped after its first MiB: a HEAD or an opening
@@ -294,6 +297,7 @@ class Ytmusic {
     suspend fun servesToTheEnd(
         url: String,
         contentLength: Long?,
+        client: String,
     ): Boolean? =
         try {
             if (contentLength == null || contentLength <= 0) {
@@ -307,23 +311,16 @@ class Ytmusic {
                     .isSuccess()
             }
         } catch (e: ResponseException) {
-            Logger.w(TAG, "stream probe refused: ${e.response.status}")
+            Logger.w(TAG, "$client stream probe refused: ${e.response.status}")
             false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logger.w(TAG, "stream probe got no answer: ${e.javaClass.simpleName} ${e.message?.substringBefore('?')}")
+            Logger.w(TAG, "$client stream probe got no answer: ${e.javaClass.simpleName} ${e.message?.substringBefore('?')}")
             null
         }
 
     fun getLiveHlsUrl(videoId: String): String? = extractor.liveHlsUrl(videoId)
-
-    fun mergeAudioVideoDownload(filePath: String): DownloadProgress = extractor.mergeAudioVideoDownload(filePath)
-
-    fun saveAudioWithThumbnail(
-        filePath: String,
-        track: SongItem,
-    ) = extractor.saveAudioWithThumbnail(filePath, track)
 
     suspend fun search(
         client: YouTubeClient,
@@ -483,6 +480,30 @@ class Ytmusic {
             ),
         )
     }
+
+    suspend fun createPlaylistCollaborationInviteLink(playlistId: String) =
+        httpClient.post("browse/edit_playlist") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = WEB_REMIX.toContext(locale, visitorData),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = listOf(createCollaborationInviteLinkAction()),
+                ),
+            )
+        }
+
+    suspend fun closePlaylistToContributions(playlistId: String) =
+        httpClient.post("browse/edit_playlist") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = WEB_REMIX.toContext(locale, visitorData),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = listOf(closeToContributionsAction()),
+                ),
+            )
+        }
 
     suspend fun deleteYouTubePlaylist(playlistId: String) =
         httpClient.post("playlist/delete") {
@@ -758,6 +779,55 @@ class Ytmusic {
         )
     }
 
+    /**
+     * Comments (desktop Limusic's comments_send): the `next` tab lookup for [videoId], or the page a
+     * [continuation] token loads, as the account or with no cookie at all. Not `browse`: a comments
+     * token sent there is answered with the Home feed.
+     */
+    suspend fun commentsNext(
+        videoId: String?,
+        continuation: String?,
+        asAccount: Boolean,
+    ) = httpClient.post("next") {
+        ytClient(WEB_REMIX, setLogin = asAccount)
+        setBody(
+            buildJsonObject {
+                put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                videoId?.let {
+                    put("videoId", it)
+                    put("isAudioOnly", true)
+                }
+                continuation?.let { put("continuation", it) }
+            },
+        )
+    }
+
+    /** A comment's vote or delete: its own token, as the account. */
+    suspend fun commentAction(token: String) =
+        httpClient.post("comment/perform_comment_action") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                buildJsonObject {
+                    put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                    put("actions", JsonArray(listOf(JsonPrimitive(token))))
+                },
+            )
+        }
+
+    /** A comment write at [path] (a plain `comment/...` the caller checked) with the command's [fields], as the account. */
+    suspend fun commentWrite(
+        path: String,
+        fields: Map<String, String>,
+    ) = httpClient.post(path) {
+        ytClient(WEB_REMIX, setLogin = true)
+        setBody(
+            buildJsonObject {
+                put("context", normalJson.encodeToJsonElement(Context.serializer(), WEB_REMIX.toContext(locale, visitorData)))
+                fields.forEach { (key, value) -> put(key, value) }
+            },
+        )
+    }
+
     suspend fun getSearchSuggestions(
         client: YouTubeClient,
         input: String,
@@ -902,80 +972,6 @@ class Ytmusic {
             ),
         )
     }
-
-    fun download(
-        url: String,
-        pathString: String,
-        maxRetries: Int = 3,
-        parallelDownloads: Int = DEFAULT_PARALLEL_DOWNLOADS,
-    ): Flow<Triple<Boolean, Float, Int>> =
-        channelFlow {
-            val fileSystem = FileSystem.SYSTEM
-            val path = pathString.toPath()
-            val downloadBufferSize = 256 * 1024
-
-            with(getDownloadClient()) {
-                var lastException: Throwable? = null
-
-                // First, check if server supports Range requests
-                val supportsRange =
-                    try {
-                        val rangeResponse =
-                            head(url) {
-                                header("User-Agent", DOWNLOAD_USER_AGENT)
-                                header("Range", "bytes=0-0")
-                            }
-                        rangeResponse.headers["Content-Range"] != null ||
-                            rangeResponse.status.value in 200..299
-                    } catch (e: Exception) {
-                        false
-                    }
-
-                // Get file size
-                val fileSize =
-                    try {
-                        head(url) {
-                            header("User-Agent", DOWNLOAD_USER_AGENT)
-                        }.headers[HttpHeaders.ContentLength]?.toLong() ?: 0L
-                    } catch (e: Exception) {
-                        0L
-                    }
-
-                // If server supports Range and file is large enough, use parallel download
-                if (supportsRange && fileSize > CHUNK_SIZE * 2) {
-                    parallelDownload(
-                        url = url,
-                        path = path,
-                        fileSize = fileSize,
-                        parallelDownloads = parallelDownloads,
-                        downloadBufferSize = downloadBufferSize,
-                        maxRetries = maxRetries,
-                        onProgress = { downloaded, speed ->
-                            trySend(Triple(false, downloaded, speed))
-                        },
-                        onComplete = { success, exception ->
-                            lastException = exception
-                            trySend(Triple(true, if (success) 1f else 0f, 0))
-                        },
-                    )
-                } else {
-                    // Fallback to single-threaded download
-                    singleThreadedDownload(
-                        url = url,
-                        path = path,
-                        maxRetries = maxRetries,
-                        downloadBufferSize = downloadBufferSize,
-                        onProgress = { downloaded, speed ->
-                            trySend(Triple(false, downloaded, speed))
-                        },
-                        onComplete = { success, exception ->
-                            lastException = exception
-                            trySend(Triple(true, if (success) 1f else 0f, 0))
-                        },
-                    )
-                }
-            }
-        }
 
     private suspend fun HttpClient.parallelDownload(
         url: String,

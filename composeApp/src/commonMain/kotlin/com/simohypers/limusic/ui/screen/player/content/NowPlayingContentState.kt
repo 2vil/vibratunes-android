@@ -135,6 +135,8 @@ class NowPlayingContentState(
      * style puts a small cover beside the title instead, and tightens its controls.
      */
     val isShort: Boolean = false,
+    /** Dynamic shuffle lined the playing track up: a sparkle by its title. */
+    val suggested: Boolean = false,
 )
 
 /**
@@ -156,6 +158,8 @@ class NowPlayingContentActions(
     val onShowMoreSheet: () -> Unit,
     val onShowQueue: () -> Unit,
     val onShowInfo: () -> Unit,
+    /** The comments on the track playing, in their sheet. */
+    val onShowComments: () -> Unit = {},
     val onShowAddToPlaylist: () -> Unit,
     val onShowFullscreenLyrics: () -> Unit,
     val onShowVoteDialog: () -> Unit,

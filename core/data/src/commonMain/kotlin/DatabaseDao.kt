@@ -486,7 +486,8 @@ interface DatabaseDao {
     )
     fun downloadCount(videoIds: List<String>): Flow<DownloadCount>
 
-    @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList) LIMIT 1000")
+    // No LIMIT: a kept playlist past 1000 songs showed 1000 picked in table order (#69).
+    @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList)")
     suspend fun getSongByListVideoIdFull(primaryKeyList: List<String>): List<SongEntity>
 
     @Query("SELECT * FROM song WHERE videoId IN (:primaryKeyList) LIMIT 50 OFFSET :offset")
@@ -634,6 +635,18 @@ interface DatabaseDao {
         playlistId: String,
     )
 
+    @Query(
+        "UPDATE playlist SET title = :title, author = :author, description = :description, " +
+            "thumbnails = COALESCE(:thumbnails, thumbnails) WHERE id = :playlistId",
+    )
+    suspend fun updatePlaylistInfo(
+        playlistId: String,
+        title: String,
+        author: String?,
+        description: String,
+        thumbnails: String?,
+    )
+
     @Query("UPDATE playlist SET downloadState = :downloadState, downloadedAt = :downloadedAt WHERE id = :playlistId")
     suspend fun updatePlaylistDownloadState(
         downloadState: Int,
@@ -766,8 +779,9 @@ interface DatabaseDao {
     @Query("DELETE FROM lyrics WHERE videoId = :videoId")
     suspend fun deleteLyrics(videoId: String)
 
-    // A reorder reaches songs already played; sources picked by hand stay (desktop's CLEAR_LYRICS).
-    @Query("DELETE FROM lyrics WHERE pinned = 0")
+    // A reorder reaches songs already played; sources picked by hand stay (desktop's CLEAR_LYRICS),
+    // and so do downloaded songs', or they would have none offline.
+    @Query("DELETE FROM lyrics WHERE pinned = 0 AND videoId NOT IN (SELECT videoId FROM song WHERE downloadState = 3)")
     suspend fun deleteUnpinnedLyrics()
 
     @RawQuery
@@ -877,12 +891,11 @@ interface DatabaseDao {
         "SELECT p.* FROM pair_song_local_playlist p JOIN song s ON s.videoId = p.songId " +
             "WHERE p.playlistId = :playlistId AND " +
             "(s.title LIKE :query ESCAPE '\\' OR s.artistName LIKE :query ESCAPE '\\') " +
-            "ORDER BY p.position ASC LIMIT :limit",
+            "ORDER BY p.position ASC",
     )
     suspend fun searchPlaylistPairSong(
         playlistId: Long,
         query: String,
-        limit: Int,
     ): List<PairSongLocalPlaylist>
 
     @Query(

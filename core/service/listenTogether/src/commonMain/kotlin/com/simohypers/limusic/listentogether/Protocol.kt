@@ -26,6 +26,9 @@ object MessageTypes {
     const val APPROVE_SUGGESTION = "approve_suggestion"
     const val REJECT_SUGGESTION = "reject_suggestion"
 
+    /** Host: let guests control playback, or stop. The server drops it on a host change. */
+    const val SET_GUEST_CONTROL = "set_guest_control"
+
     const val ROOM_CREATED = "room_created"
     const val JOIN_REQUEST = "join_request"
     const val JOIN_APPROVED = "join_approved"
@@ -44,6 +47,9 @@ object MessageTypes {
     const val SUGGESTION_RECEIVED = "suggestion_received"
     const val SUGGESTION_APPROVED = "suggestion_approved"
     const val SUGGESTION_REJECTED = "suggestion_rejected"
+
+    /** To the guests: the host turned guest control on or off. A host change turns it off silently. */
+    const val GUEST_CONTROL = "guest_control"
 
     // Device link (Limusic's sync server only): the phone as a remote for the desktop.
     const val JOIN_LINK = "join_link"
@@ -108,6 +114,11 @@ data class RoomState(
     val volume: Float = 0f,
     val queue: List<TrackInfo> = emptyList(),
     val revision: Long = 0L,
+    /** The host lets guests control playback: their controls go to its app as `remote`. */
+    val guestControl: Boolean = false,
+    /** The host's shuffle and repeat ("off" | "all" | "one"; empty when the host never said). */
+    val shuffle: Boolean = false,
+    val repeat: String = "",
 )
 
 // ───────────────────────────── client → server ─────────────────────────────
@@ -160,6 +171,14 @@ data class PlaybackActionPayload(
     val capturedAtServerTime: Long = 0L,
     /** change_track only: whether the new track should play. Limusic sends no PLAY after it. */
     val playing: Boolean? = null,
+    /** change_track and sync_queue: the host's shuffle and repeat, for the guests' buttons. Null from an older host. */
+    val shuffle: Boolean? = null,
+    val repeat: String? = null,
+)
+
+@Serializable
+data class GuestControlPayload(
+    val on: Boolean = false,
 )
 
 @Serializable
@@ -260,6 +279,9 @@ data class SyncStatePayload(
     val queue: List<TrackInfo> = emptyList(),
     val volume: Float = 0f,
     val revision: Long = 0L,
+    val guestControl: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: String = "",
 )
 
 @Serializable
@@ -336,6 +358,8 @@ data class LinkStatus(
     /** The playing row, in [items]. */
     val current: Int = 0,
     val shuffle: Boolean = false,
+    /** Dynamic shuffle, with [shuffle]. Absent (false) from a player that predates it. */
+    val dynamic: Boolean = false,
     /** "off" | "all" | "one" */
     val repeat: String = "off",
     val source: String? = null,
@@ -352,6 +376,8 @@ data class LinkItem(
     val queuedEnd: Boolean = false,
     val queuedFrom: String? = null,
     val autoplay: Boolean = false,
+    /** Lined up by dynamic shuffle. */
+    val suggested: Boolean = false,
 )
 
 data class LinkStatusPayload(
@@ -369,7 +395,8 @@ data class PairedPayload(
 
 /**
  * A control for another device: the player, unless [to] names one. [from] is set on the way in:
- * the sender's device id.
+ * the sender's device id. In a Listen Together room: a guest's control for the host ([to] unused),
+ * which the server forwards only while the room has guest control.
  */
 data class RemotePayload(
     val action: RemoteAction,

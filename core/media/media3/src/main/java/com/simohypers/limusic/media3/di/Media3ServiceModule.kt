@@ -41,6 +41,7 @@ import androidx.media3.extractor.flac.FlacExtractor
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ogg.OggExtractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import com.simohypers.limusic.common.Config.CANVAS_CACHE
@@ -49,9 +50,12 @@ import com.simohypers.limusic.common.Config.MAIN_PLAYER
 import com.simohypers.limusic.common.Config.PLAYER_CACHE
 import com.simohypers.limusic.common.Config.SERVICE_SCOPE
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
+import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
+import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
@@ -98,7 +102,9 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import com.simohypers.limusic.cast.initCast
 import com.simohypers.limusic.cast.wrapWithCastPlayer
+import java.io.IOException
 import java.net.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -158,6 +164,7 @@ private val mediaServiceModule =
                 databaseProvider = get(),
                 streamRepository = get(),
                 songRepository = get(),
+                lyricsCanvasRepository = get(),
                 proxy = provideProxy(get()),
             )
         }
@@ -246,6 +253,7 @@ private val mediaServiceModule =
 
 @UnstableApi
 private fun provideResolvingDataSourceFactory(
+    context: Context,
     cacheDataSourceFactory: CacheDataSource.Factory,
     downloadCache: SimpleCache,
     playerCache: SimpleCache,
@@ -254,8 +262,25 @@ private fun provideResolvingDataSourceFactory(
     coroutineScope: CoroutineScope,
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
+    // Media id to the copy its read started on: two releases' files differ byte for byte, so a
+    // later chunk must not land in the other one.
+    val startedOn = ConcurrentHashMap<String, String>()
 
-    return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
+    return ResolvingDataSource.Factory(cacheDataSourceFactory) { asked ->
+        // A song downloaded as another release's twin plays that release's copy.
+        val dataSpec =
+            asked.key
+                ?.let(DownloadTwins::saved)
+                ?.takeIf { it != asked.key && (it in AudioFiles.files.value || downloadCache.isFullyCached(it, 0L)) }
+                ?.let { asked.buildUpon().setKey(it).build() } ?: asked
+        asked.key?.let { key ->
+            val copy = dataSpec.key ?: key
+            if (asked.position == 0L) {
+                startedOn[key] = copy
+            } else if (startedOn[key].let { it != null && it != copy }) {
+                throw IOException("$key: the copy it played from is gone")
+            }
+        }
         val mediaId = dataSpec.key ?: error("No media id")
         val videoId = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
         // A live broadcast reached a progressive source that was built before it was known to be
@@ -264,6 +289,17 @@ private fun provideResolvingDataSourceFactory(
         Logger.d("Stream", mediaId)
         Logger.d("Stream", mediaId.startsWith(MERGING_DATA_TYPE.VIDEO).toString())
         // A play off the disk gets its watch-history ping from StreamRepository.takePlaybackPing.
+        // A download kept as an audio file plays from it, and streams once the file is gone. Left
+        // unbounded, unlike every other branch here, so neither cache keeps a copy
+        // (FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS in provideCacheDataSource).
+        if (mediaId == videoId) {
+            AudioFiles.files.value[mediaId]?.uri?.toUri()?.let { file ->
+                if (runCatching { context.contentResolver.openAssetFileDescriptor(file, "r")?.use { true } }.getOrNull() == true) {
+                    if (dataSpec.position == 0L) Logger.i("Stream", "$mediaId: audio from its file")
+                    return@Factory dataSpec.withUri(file)
+                }
+            }
+        }
         if (downloadCache.isFullyCached(mediaId, dataSpec.position)) {
             if (dataSpec.position == 0L) Logger.i("Stream", "$mediaId: audio from the download")
             return@Factory dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
@@ -352,8 +388,9 @@ private fun provideResolvingDataSourceFactory(
             }
         }
         // getStream above is where a live broadcast is first recognised. Its HLS playlist URL must
-        // not be read as a file, so this source fails and the track is rebuilt as HLS.
-        if (LiveStreamRegistry.isLive(videoId)) throw LiveStreamDetectedException(videoId)
+        // not be read as a file, so this source fails and the track is rebuilt as HLS. The same goes
+        // for a song whose files are cut off and whose audio plays from HLS segments (#802).
+        if (LiveStreamRegistry.isLive(videoId) || HlsAudioFallbacks.isActive(videoId)) throw LiveStreamDetectedException(videoId)
         if (!resolved) {
             PlaybackRefusals.reasonFor(videoId)?.let { throw StreamRefusedException(videoId, it) }
             if (videoId in UnreachableStreams) throw StreamUnreachableException(videoId)
@@ -381,6 +418,8 @@ private fun provideExtractorFactory(): ExtractorsFactory =
             Mp4Extractor(
                 DefaultSubtitleParserFactory(),
             ),
+            // A download kept as an .opus file, or moved back into the cache from one.
+            OggExtractor(),
         )
     }
 
@@ -395,6 +434,7 @@ private fun provideMediaSourceFactory(
 ): DefaultMediaSourceFactory =
     DefaultMediaSourceFactory(
         provideResolvingDataSourceFactory(
+            context,
             provideCacheDataSource(
                 downloadCache,
                 playerCache,
@@ -511,9 +551,10 @@ private fun provideCacheDataSource(
             CacheDataSource
                 .Factory()
                 .setCache(playerCache)
-                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context, proxy)),
+                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context, proxy))
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS),
         ).setCacheWriteDataSinkFactory(null)
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR or CacheDataSource.FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS)
 
 /**
  * The one OkHttp client under every player source: behind the user's proxy, with header logging.

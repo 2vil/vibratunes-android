@@ -22,6 +22,7 @@ import com.simohypers.limusic.viewModel.AutoEqViewModel
 import com.simohypers.limusic.viewModel.SettingsViewModel
 import com.simohypers.limusic.viewModel.SharedViewModel
 import com.simohypers.limusic.viewModel.SongSelectionViewModel
+import com.simohypers.limusic.viewModel.CommentsViewModel
 import com.simohypers.limusic.viewModel.YouTubeAccounts
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -29,6 +30,8 @@ import org.koin.dsl.module
 val viewModelModule =
     module {
         single { YouTubeAccounts(get(), get(), get()) }
+        // One for the app, like the store desktop keeps: reopening the sheet on the same track sends nothing.
+        single { CommentsViewModel(get()) }
         single {
             SharedViewModel(
                 get(),

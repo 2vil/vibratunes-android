@@ -24,12 +24,15 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.AppVisible
 import com.simohypers.limusic.media3.extension.isFullyCached
 import com.simohypers.limusic.domain.data.player.AudioOutput
 import com.simohypers.limusic.domain.data.player.GenericCastState
 import com.simohypers.limusic.domain.data.player.GenericMediaItem
 import com.simohypers.limusic.domain.data.player.GenericPlaybackParameters
+import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlayerConstants
 import com.simohypers.limusic.domain.data.player.PlayerError
@@ -161,7 +164,7 @@ internal class CrossfadeExoPlayerAdapter(
     init {
         coroutineScope.launch {
             dataStoreManager.crossfadeEnabled.collect { enabled ->
-                crossfadeEnabled = (enabled == DataStoreManager.TRUE)
+                placeAgainOnChange(::joinsNextGaplessly, { crossfadeEnabled = (enabled == DataStoreManager.TRUE) }, ::placeNextAgain)
                 Logger.d(TAG, "Crossfade enabled: $crossfadeEnabled")
             }
         }
@@ -179,7 +182,7 @@ internal class CrossfadeExoPlayerAdapter(
         }
         coroutineScope.launch {
             dataStoreManager.crossfadeSkipAlbum.collect { enabled ->
-                skipCrossfadeInAlbum = (enabled == DataStoreManager.TRUE)
+                placeAgainOnChange(::joinsNextGaplessly, { skipCrossfadeInAlbum = (enabled == DataStoreManager.TRUE) }, ::placeNextAgain)
                 Logger.d(TAG, "Skip crossfade inside album: $skipCrossfadeInAlbum")
             }
         }
@@ -403,8 +406,13 @@ internal class CrossfadeExoPlayerAdapter(
     @Volatile
     private var crossfadeEnabled = false
 
+    @Volatile
+    private var internalCrossfadeSuppressed = false
+
     /** See MediaPlayerInterface.crossfadeSuppressed — set while in a Listen Together room. */
-    override var crossfadeSuppressed: Boolean = false
+    override var crossfadeSuppressed: Boolean
+        get() = internalCrossfadeSuppressed
+        set(value) = placeAgainOnChange(::joinsNextGaplessly, { internalCrossfadeSuppressed = value }, ::placeNextAgain)
 
     @Volatile
     private var crossfadeDurationMs = 5000
@@ -695,8 +703,10 @@ internal class CrossfadeExoPlayerAdapter(
     }
 
     /** A download plays with no network, so it holds no Wi-Fi lock (issue #7). */
-    private fun wakeModeFor(cacheKey: String?): Int =
-        if (cacheKey != null && downloadCache.isFullyCached(cacheKey, 0L)) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK
+    private fun wakeModeFor(cacheKey: String?): Int {
+        val key = cacheKey?.let(DownloadTwins::saved)
+        return if (key != null && (downloadCache.isFullyCached(key, 0L) || key in AudioFiles.files.value)) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK
+    }
 
     // ========== Playback Control ==========
 
@@ -1996,7 +2006,7 @@ internal class CrossfadeExoPlayerAdapter(
                     // again builds an HLS source instead — see LiveStreamDetectedException. Not a
                     // retry, and not counted as one: it is a different source, not the same one again.
                     if (error.isLiveStreamDetected() && currentVideoId != null) {
-                        Logger.i(TAG, "$currentVideoId is a live stream; loading it again as HLS")
+                        Logger.i(TAG, "$currentVideoId plays from HLS (live, or files cut off); loading it again as HLS")
                         coroutineScope.launch {
                             precachedPlayers.remove(currentVideoId)?.player?.release()
                             loadAndPlayTrackInternal(localCurrentMediaItemIndex, 0L, shouldPlay = true)
@@ -2228,13 +2238,26 @@ internal class CrossfadeExoPlayerAdapter(
      */
     private fun joinsNextGaplessly(): Boolean {
         val current = currentMediaItem ?: return false
-        return (!crossfadeEnabled || isWithinAlbum()) &&
-            !crossfadeSuppressed &&
+        val eligible =
             current !== appendRefusedFor &&
-            currentPlayer?.currentMediaItem?.mediaId == current.mediaId &&
-            !isCurrentTrackVideo() &&
-            !isNextTrackVideo() &&
-            !isCurrentTrackLive()
+                currentPlayer?.currentMediaItem?.mediaId == current.mediaId &&
+                !isCurrentTrackVideo() &&
+                !isNextTrackVideo() &&
+                !isCurrentTrackLive() &&
+                // An HLS audio fallback (#802) is never joined, nor joined onto: its own source only.
+                !HlsAudioFallbacks.isActive(current.mediaId) &&
+                playlist.getOrNull(getNextMediaItemIndex())?.mediaId?.let(HlsAudioFallbacks::isActive) != true
+        return joinsGaplessly(crossfadeEnabled, isWithinAlbum(), crossfadeSuppressed, eligible)
+    }
+
+    /**
+     * Crossfade, a Listen Together room or Keep albums continuous changed where the next track
+     * belongs: place it again. The precache drops the append or the next track's own player itself;
+     * a fade already running is left alone.
+     */
+    private fun placeNextAgain() {
+        Logger.i(PLAYBACK, "crossfade mode changed, preloading next again")
+        triggerPrecachingInternal()
     }
 
     private fun appendNext(next: GenericMediaItem) {

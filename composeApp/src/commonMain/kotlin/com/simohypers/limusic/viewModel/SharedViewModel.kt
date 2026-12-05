@@ -25,7 +25,6 @@ import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.data.model.canvas.CanvasResult
-import com.simohypers.limusic.domain.data.model.download.DownloadProgress
 import com.simohypers.limusic.domain.data.model.intent.GenericIntent
 import com.simohypers.limusic.domain.data.model.metadata.Lyrics
 import com.simohypers.limusic.domain.data.model.streams.TimeLine
@@ -57,8 +56,6 @@ import com.simohypers.limusic.domain.utils.toLyrics
 import com.simohypers.limusic.domain.utils.toTrack
 import com.simohypers.limusic.logger.LogLevel
 import com.simohypers.limusic.logger.Logger
-import com.simohypers.limusic.expect.getDownloadFolderPath
-import com.simohypers.limusic.expect.ui.toByteArray
 import com.simohypers.limusic.utils.VersionManager
 import com.simohypers.limusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -107,7 +104,6 @@ import limusic.composeapp.generated.resources.login_success
 import limusic.composeapp.generated.resources.play_next
 import limusic.composeapp.generated.resources.shared
 import limusic.composeapp.generated.resources.youtube_write_failed
-import java.io.FileOutputStream
 import kotlin.reflect.KClass
 
 
@@ -368,7 +364,21 @@ class SharedViewModel(
                         metadataDurationMs.takeIf { it > 0L }
                             ?: mediaPlayerHandler.getPlayerDuration().takeIf { it > 0L }
                             ?: -1L
-                    _timeline.update { it.copy(total = seededTotal) }
+                    // The position and the buffer belong to the old track too. Left alone, they stay
+                    // until the next progress tick, and none comes while paused or buffering: a
+                    // shorter new track then shows the old position past its end ("5:00 / 3:00",
+                    // thumb and mini player line full). The player's own position is asked rather
+                    // than writing 0, because this fires only once the new song's row has loaded,
+                    // and by then the player may already sit somewhere in the new track (a restored
+                    // queue resumes mid-song). Same-track emissions never get here: the
+                    // distinctUntilChangedBy above lets only a new videoId through.
+                    _timeline.update {
+                        it.copy(
+                            total = seededTotal,
+                            current = mediaPlayerHandler.getProgress().coerceAtLeast(0L),
+                            bufferedPercent = 0,
+                        )
+                    }
                     state.songEntity?.let { track ->
                         _nowPlayingScreenData.value =
                             NowPlayingScreenData(
@@ -892,6 +902,15 @@ class SharedViewModel(
         _libraryTabRequest.value = tab
     }
 
+    // A room invite from a limusic://listen link; the Listen Together screen fills it in (it does
+    // not join by itself) and clears the request.
+    private val _listenInviteRequest = MutableStateFlow<String?>(null)
+    val listenInviteRequest: StateFlow<String?> = _listenInviteRequest.asStateFlow()
+
+    fun requestListenInvite(invite: String?) {
+        _listenInviteRequest.value = invite
+    }
+
     fun putString(
         key: String,
         value: String,
@@ -1411,44 +1430,6 @@ class SharedViewModel(
 
     fun reloadDestinationDone() {
         _reloadDestination.value = null
-    }
-
-    private var _downloadFileProgress = MutableStateFlow<DownloadProgress>(DownloadProgress.INIT)
-    val downloadFileProgress: StateFlow<DownloadProgress> get() = _downloadFileProgress
-
-    fun downloadFile(bitmap: ImageBitmap) {
-        val fileName =
-            "${nowPlayingScreenData.value.nowPlayingTitle} - ${nowPlayingScreenData.value.artistName}"
-                .replace(Regex("""[|\\?*<":>]"""), "")
-                .replace(" ", "_")
-        val path =
-            "${getDownloadFolderPath()}/$fileName"
-        viewModelScope.launch {
-            nowPlayingState.value?.track?.let { track ->
-                val bytesArray = bitmap.toByteArray()
-                try {
-                    val fileOutputStream = FileOutputStream("$path.jpg")
-                    fileOutputStream.write(bytesArray)
-                    fileOutputStream.close()
-                    Logger.d(tag, "Thumbnail saved to $path.jpg")
-                } catch (e: Exception) {
-                    throw RuntimeException(e)
-                }
-                songRepository
-                    .downloadToFile(
-                        track = track,
-                        videoId = track.videoId,
-                        path = path,
-                        isVideo = nowPlayingScreenData.value.isVideo && getVideo.value,
-                    ).collectLatest {
-                        _downloadFileProgress.value = it
-                    }
-            }
-        }
-    }
-
-    fun downloadFileDone() {
-        _downloadFileProgress.value = DownloadProgress.INIT
     }
 
     fun setBitmap(bitmap: ImageBitmap?) {

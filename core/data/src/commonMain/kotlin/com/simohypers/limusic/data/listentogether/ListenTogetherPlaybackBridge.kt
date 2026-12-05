@@ -17,6 +17,7 @@ import kotlin.math.abs
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.simohypers.limusic.listentogether.ListenTogetherSession
 import com.simohypers.limusic.listentogether.PlaybackActions
+import com.simohypers.limusic.listentogether.RemoteAction
 import com.simohypers.limusic.listentogether.TrackInfo
 
 private const val PLAY_SETTLE_TIMEOUT_MS = 2_000L
@@ -34,6 +36,30 @@ private const val PLAY_SETTLE_TIMEOUT_MS = 2_000L
 /** Poll step for the settle wait; playWhenReady has no flow to collect. */
 private const val PLAY_SETTLE_POLL_MS = 50L
 private const val TAG = "ListenTogetherBridge"
+
+/** What desktop's `shareable` lets through: an 11-character YouTube video id. */
+private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
+
+/**
+ * Host: the queue index of a row a guest names. A guest's queue is the one it was sent: the
+ * playing track at 0, then the rows after it that may cross the wire, so a row that can't is not
+ * counted. With [id] the row must hold that track; a queue that moved meanwhile is searched for it.
+ */
+internal fun guestRow(
+    ids: List<String>,
+    current: Int,
+    index: Int,
+    id: String?,
+): Int? {
+    val at =
+        if (index == 0) {
+            current.takeIf { it in ids.indices }
+        } else {
+            (current + 1 until ids.size).filter { YOUTUBE_ID.matches(ids[it]) }.getOrNull(index - 1)
+        }
+    if (id == null) return at
+    return at?.takeIf { ids[it] == id } ?: (current + 1 until ids.size).firstOrNull { ids[it] == id }
+}
 
 /** What the guest reacts to. A data class so `distinctUntilChanged` compares every field. */
 private data class RoomSnapshot(
@@ -116,6 +142,9 @@ class ListenTogetherPlaybackBridge(
         scope.launch { publishPlayPauseAsHost() }
         scope.launch { publishSeeksAsHost() }
         scope.launch { addGuestSongsAsHost() }
+        scope.launch { runGuestControlsAsHost() }
+        scope.launch { followRoomRepeat() }
+        scope.launch { session.admitted.collect { handler.showToast(ToastType.UserJoined(it)) } }
     }
 
     /**
@@ -214,6 +243,9 @@ class ListenTogetherPlaybackBridge(
                     // with the track unchanged, and is applied normally.
                     val playing = if (trackChanged && !isPlaying) lastRoomPlaying else isPlaying
                     lastRoomPlaying = playing
+                    // With guest control a pause is everyone's: once the room has paused too, this
+                    // guest's own hold is spent, so the room's next play (its own included) plays here.
+                    if (!trackChanged && !isPlaying && repository.room.value.guestControl) guestPaused = false
                     val sameTrack = track?.id == lastAppliedTrackId
                     if (trackChanged && track != null) {
                         lastAppliedTrackId = track.id
@@ -392,12 +424,14 @@ class ListenTogetherPlaybackBridge(
             }
     }
 
-    /** Republishes the queue whenever the host's own queue changes. */
+    /** Republishes the queue whenever the host's own queue changes, or its shuffle or repeat (the guests' buttons). */
     private suspend fun publishQueueAsHost() {
-        handler.queueData
-            .map { (it as? QueueData.Data)?.listTracks?.map { t -> t.videoId }.orEmpty() }
+        combine(
+            handler.queueData.map { (it as? QueueData.Data)?.listTracks?.map { t -> t.videoId }.orEmpty() },
+            handler.controlState.map { it.isShuffle to it.repeatState },
+        ) { ids, modes -> ids to modes }
             .distinctUntilChanged()
-            .collect { ids ->
+            .collect { (ids, _) ->
                 val state = repository.room.value
                 if (!state.inRoom || !state.isHost || applyingRemote || ids.isEmpty()) return@collect
                 publishQueue()
@@ -406,25 +440,40 @@ class ListenTogetherPlaybackBridge(
 
     private fun publishQueue() {
         val data = handler.queueData.value as? QueueData.Data ?: return
-        val tracks = data.listTracks.map { it.toTrackInfo() }
-        if (tracks.isEmpty()) return
-        session.sendQueue(tracks, data.playlistName.orEmpty())
+        if (data.listTracks.isEmpty()) return
+        val tracks = upcoming(data)
+        val control = handler.controlState.value
+        session.sendQueue(tracks, data.playlistName.orEmpty(), control.isShuffle, control.repeatState.wire())
         Logger.i(TAG, "Published queue of ${tracks.size} track(s)")
     }
+
+    /**
+     * What guests are sent, as desktop sends it: the rows after the playing one that can cross the
+     * wire. A guest names rows by their place in it ([guestRow]).
+     */
+    private fun upcoming(data: QueueData.Data?): List<TrackInfo> =
+        data?.listTracks.orEmpty()
+            .drop(handler.currentOrderIndex() + 1)
+            .filter { YOUTUBE_ID.matches(it.videoId) }
+            .take(MAX_UPCOMING)
+            .map { it.toTrackInfo() }
 
     private fun publishSnapshot() {
         val item = handler.nowPlaying.value ?: return
         if (item.mediaId.isBlank()) return
         lastPublishedTrackId = item.mediaId
         val data = handler.queueData.value as? QueueData.Data
+        val control = handler.controlState.value
         session.sendPlaybackAction(
             action = PlaybackActions.CHANGE_TRACK,
             playing = handler.player.playWhenReady,
             trackId = item.mediaId,
             position = handler.player.currentPosition,
             trackInfo = item.toTrackInfo(),
-            queue = data?.listTracks.orEmpty().map { it.toTrackInfo() },
+            queue = upcoming(data),
             queueTitle = data?.playlistName.orEmpty(),
+            shuffle = control.isShuffle,
+            repeat = control.repeatState.wire(),
         )
         // A second command, because change_track alone does not say whether it is running —
         // the server explicitly sets IsPlaying=false on a track change.
@@ -448,14 +497,17 @@ class ListenTogetherPlaybackBridge(
                 lastPublishedTrackId = item.mediaId
                 Logger.i(TAG, "Host publishing track change: ${item.mediaId}")
                 val data = handler.queueData.value as? QueueData.Data
+                val control = handler.controlState.value
                 session.sendPlaybackAction(
                     action = PlaybackActions.CHANGE_TRACK,
                     playing = handler.player.playWhenReady,
                     trackId = item.mediaId,
                     position = 0L,
                     trackInfo = item.toTrackInfo(),
-                    queue = data?.listTracks.orEmpty().map { it.toTrackInfo() },
+                    queue = upcoming(data),
                     queueTitle = data?.playlistName.orEmpty(),
+                    shuffle = control.isShuffle,
+                    repeat = control.repeatState.wire(),
                 )
                 // change_track alone leaves the room paused: the server sets IsPlaying=false on
                 // every track change. The host's own controlState does NOT change when one playing
@@ -578,6 +630,64 @@ class ListenTogetherPlaybackBridge(
         }
     }
 
+    /**
+     * Host: a guest's control, let through by the session's allow-list, run the way this phone's own
+     * tap runs it. The usual publishing follows, so the host stays the room's only clock.
+     */
+    private suspend fun runGuestControlsAsHost() {
+        session.guestControls.collect { action ->
+            withContext(Dispatchers.Main) {
+                val ids = handler.queueData.value?.data?.listTracks.orEmpty().map { it.videoId }
+                val current = handler.currentOrderIndex()
+                Logger.i(TAG, "Running a guest's $action")
+                when (action) {
+                    is RemoteAction.PlayIndex -> guestRow(ids, current, action.index, action.id)?.let { handler.playMediaItemInMediaSource(it) }
+                    // The playing row stays, as for the host's own swipe.
+                    is RemoteAction.Remove ->
+                        guestRow(ids, current, action.index, action.id)?.takeIf { it != current }?.let { handler.removeMediaItem(it) }
+                    is RemoteAction.Move -> {
+                        val from = guestRow(ids, current, action.from, null)
+                        val to = guestRow(ids, current, action.to, null)
+                        if (from != null && to != null && from > current) handler.moveInQueue(from, to.coerceAtLeast(current + 1))
+                    }
+                    else -> handler.runControl(action)
+                }
+            }
+        }
+    }
+
+    /**
+     * Guest: plays on with the host's repeat. On repeat one the host loops the song and tells the
+     * room nothing, so a guest went on to the next song alone. The guest's own repeat comes back
+     * when it leaves; a guest who becomes host keeps the room's, which it plays on with.
+     */
+    private suspend fun followRoomRepeat() {
+        var own: Int? = null
+        repository.room
+            .map { Triple(it.inRoom, it.isHost, it.repeat) }
+            .distinctUntilChanged()
+            .collect { (inRoom, isHost, repeat) ->
+                withContext(Dispatchers.Main) {
+                    when {
+                        !inRoom -> {
+                            own?.let { handler.player.repeatMode = it }
+                            own = null
+                        }
+                        isHost -> own = null
+                        repeat.isNotEmpty() -> {
+                            if (own == null) own = handler.player.repeatMode
+                            handler.player.repeatMode =
+                                when (repeat) {
+                                    "one" -> PlayerConstants.REPEAT_MODE_ONE
+                                    "all" -> PlayerConstants.REPEAT_MODE_ALL
+                                    else -> PlayerConstants.REPEAT_MODE_OFF
+                                }
+                        }
+                    }
+                }
+            }
+    }
+
     private fun RoomTrack.toProtocol(): TrackInfo =
         TrackInfo(
             id = id,
@@ -626,7 +736,7 @@ class ListenTogetherPlaybackBridge(
         const val SEEK_DETECT_MS = 2_500L
         const val READY_BUFFER_PERCENT = 5
 
-        /** What desktop's `shareable` lets through: an 11-character YouTube video id. */
-        val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
+        /** Upcoming rows a room message carries, as desktop sends: the server caps a message's size. */
+        const val MAX_UPCOMING = 50
     }
 }

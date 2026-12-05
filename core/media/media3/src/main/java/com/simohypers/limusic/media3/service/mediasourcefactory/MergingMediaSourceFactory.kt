@@ -12,7 +12,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
+import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.logger.Logger
@@ -45,10 +48,11 @@ internal class MergingMediaSourceFactory(
     override fun getSupportedTypes(): IntArray = defaultMediaSourceFactory.supportedTypes
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        if (LiveStreamRegistry.isLive(mediaItem.mediaId)) {
-            // One HLS playlist carrying audio and video together: no merge, and none of the
-            // progressive resolver's caching or chunking.
-            Logger.i("Merging Media Source", "${mediaItem.mediaId} is live; building an HLS source")
+        val hlsAudio = HlsAudioFallbacks.isActive(mediaItem.mediaId)
+        if (LiveStreamRegistry.isLive(mediaItem.mediaId) || hlsAudio) {
+            // One HLS playlist (a live broadcast's, or the audio of a song whose files are cut off,
+            // #802): no merge, and none of the progressive resolver's caching or chunking.
+            Logger.i("Merging Media Source", "${mediaItem.mediaId} is ${if (hlsAudio) "an HLS audio fallback" else "live"}; building an HLS source")
             return liveStreamMediaSourceFactory.createMediaSource(
                 mediaItem
                     .buildUpon()
@@ -81,7 +85,7 @@ internal class MergingMediaSourceFactory(
     // A track downloaded while video playback was off holds its audio only. Offline, its video
     // half can be neither read nor fetched, and one failing half fails the whole merged source.
     private fun isVideoUnreachable(mediaId: String): Boolean =
-        downloadCache.isFullyCached(mediaId, 0L) &&
+        DownloadTwins.saved(mediaId).let { downloadCache.isFullyCached(it, 0L) || it in AudioFiles.files.value } &&
             !downloadCache.isFullyCached("${MERGING_DATA_TYPE.VIDEO}$mediaId", 0L) &&
             !isOnline()
 

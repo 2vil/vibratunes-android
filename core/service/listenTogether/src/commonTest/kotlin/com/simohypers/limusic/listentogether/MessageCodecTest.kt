@@ -2,6 +2,7 @@ package com.simohypers.limusic.listentogether
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -32,6 +33,48 @@ class MessageCodecTest {
         assertTrue("\"duration_ms\":180000" in json)
         assertTrue("\"playing\":true" in json)
         assertTrue("\"queue\":[{\"id\":\"a-B_c123456\"" in json)
+    }
+
+    /** Desktop's `guest_control_lines` (crates/listen-protocol): the same wire lines. */
+    @Test
+    fun guestControlLines() {
+        assertEquals("""{"type":"set_guest_control","on":true}""", codec.encode(MessageTypes.SET_GUEST_CONTROL, GuestControlPayload(on = true)))
+
+        val (type, payload) = codec.decode("""{"type":"guest_control","on":false}""")!!
+        assertEquals(MessageTypes.GUEST_CONTROL, type)
+        assertFalse((payload as GuestControlPayload).on)
+
+        val sync =
+            codec.decode(
+                """{"type":"sync_playback","kind":"sync_queue","position_ms":0,"server_time_ms":0,"queue":[],"playing":false,"volume":0.0,"shuffle":true,"repeat":"one"}""",
+            )!!.second as PlaybackActionPayload
+        assertEquals(true, sync.shuffle)
+        assertEquals("one", sync.repeat)
+        // An older host says neither.
+        val old = codec.decode("""{"type":"sync_playback","kind":"sync_queue","position_ms":0,"server_time_ms":0,"queue":[]}""")!!.second as PlaybackActionPayload
+        assertNull(old.shuffle)
+        assertNull(old.repeat)
+
+        // The host's own line ends with them, as desktop's serde writes them.
+        val sent = codec.encode(MessageTypes.PLAYBACK_ACTION, PlaybackActionPayload(action = PlaybackActions.SYNC_QUEUE, shuffle = true, repeat = "one"))!!
+        assertTrue(sent.endsWith(""""volume":0.0,"shuffle":true,"repeat":"one"}"""), sent)
+        val plain = codec.encode(MessageTypes.PLAYBACK_ACTION, PlaybackActionPayload(action = PlaybackActions.PLAY))!!
+        assertFalse("shuffle" in plain || "repeat" in plain)
+
+        // A guest's control for the host: the device link's message, without `to`.
+        assertEquals(
+            """{"type":"remote","action":{"kind":"pause"}}""",
+            codec.encode(MessageTypes.REMOTE, RemotePayload(RemoteAction.Pause)),
+        )
+
+        val state =
+            codec.decode(
+                """{"type":"sync_state","state":{"room_code":"ABCD1234","host_id":"h","users":[],"current_track":null,"is_playing":false,""" +
+                    """"position_ms":0,"last_update_ms":0,"volume":0.0,"queue":[],"guest_control":true,"shuffle":true,"repeat":"all"}}""",
+            )!!.second as SyncStatePayload
+        assertTrue(state.guestControl)
+        assertTrue(state.shuffle)
+        assertEquals("all", state.repeat)
     }
 
     @Test
@@ -132,10 +175,12 @@ class MessageCodecTest {
                     listOf(
                         LinkItem(TrackInfo(id = "dQw4w9WgXcQ", title = "x", artist = "y", thumbnail = "t")),
                         LinkItem(TrackInfo(id = "a-B_c123456", title = "z", artist = "w", thumbnail = "u"), queued = true, queuedFrom = "Album", autoplay = true),
+                        LinkItem(TrackInfo(id = "s0", title = "s", artist = "v", thumbnail = "r"), suggested = true),
                     ),
                 offset = 2,
                 current = 1,
                 shuffle = true,
+                dynamic = true,
                 repeat = "all",
                 source = "Mix",
                 autoplay = true,
@@ -143,11 +188,16 @@ class MessageCodecTest {
         val json = codec.encode(MessageTypes.LINK_STATUS, LinkStatusPayload(status))!!
         assertEquals(
             """{"type":"link_status","status":{"items":[{"id":"dQw4w9WgXcQ","title":"x","artist":"y","thumbnail":"t","duration_ms":0},""" +
-                """{"id":"a-B_c123456","title":"z","artist":"w","thumbnail":"u","duration_ms":0,"queued":true,"queued_from":"Album","autoplay":true}],""" +
-                """"offset":2,"current":1,"shuffle":true,"repeat":"all","source":"Mix","autoplay":true}}""",
+                """{"id":"a-B_c123456","title":"z","artist":"w","thumbnail":"u","duration_ms":0,"queued":true,"queued_from":"Album","autoplay":true},""" +
+                """{"id":"s0","title":"s","artist":"v","thumbnail":"r","duration_ms":0,"suggested":true}],""" +
+                """"offset":2,"current":1,"shuffle":true,"dynamic":true,"repeat":"all","source":"Mix","autoplay":true}}""",
             json,
         )
         assertEquals(MessageTypes.LINK_STATUS to LinkStatusPayload(status), codec.decode(json))
+        // A player from before dynamic shuffle sends neither: plain rows, plain shuffle.
+        val old = codec.decode("""{"type":"link_status","status":{"items":[{"id":"a","title":"t","artist":"a"}],"shuffle":true}}""")!!.second as LinkStatusPayload
+        assertFalse(old.status.dynamic)
+        assertFalse(old.status.items.single().suggested)
     }
 
     @Test

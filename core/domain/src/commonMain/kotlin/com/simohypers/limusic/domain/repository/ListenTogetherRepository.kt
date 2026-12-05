@@ -1,5 +1,6 @@
 package com.simohypers.limusic.domain.repository
 
+import com.simohypers.limusic.domain.data.model.listentogether.LinkRemote
 import com.simohypers.limusic.domain.data.model.listentogether.ListenTogetherRoom
 import com.simohypers.limusic.domain.data.model.listentogether.RoomTrack
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,12 @@ interface ListenTogetherRepository {
 
     /** A guest's adds, each sent to the host as its own suggestion, in order. */
     fun suggestTracks(tracks: List<RoomTrack>)
+
+    /**
+     * Guest, in a room whose host lets guests control it: sends [action] to the host, whose app runs
+     * it for the room. False otherwise (also with no live socket), and nothing was sent.
+     */
+    fun guestControl(action: LinkRemote): Boolean
 
     /** Re-syncs a guest with the room after it has driven its own transport. */
     fun requestSync()

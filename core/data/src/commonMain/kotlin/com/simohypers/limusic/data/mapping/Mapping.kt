@@ -47,6 +47,9 @@ internal fun SongItem.toTrack(): Track =
         setVideoId = this.setVideoId,
         counterpart = this.counterpart?.toTrack(),
         twinSegments = this.counterpartSegments.map { TwinSegment(it.startMs, it.twinStartMs, it.durationMs) },
+        addedBy = this.addedBy,
+        addedByAvatars = this.addedByAvatars,
+        removableFromPlaylist = this.removableFromPlaylist,
     )
 
 internal fun VideoItem.toTrack(): Track =
@@ -78,27 +81,6 @@ internal fun List<SongItem>?.toListTrack(): ArrayList<Track> {
     }
     return listTrack
 }
-
-internal fun Track.toSongItemForDownload(): SongItem =
-    SongItem(
-        id = this.videoId,
-        title = this.title,
-        artists =
-            this.artists?.map {
-                com.simohypers.limusic.kotlinytmusicscraper.models.Artist(
-                    id = it.id ?: "",
-                    name = it.name,
-                )
-            } ?: emptyList(),
-        album =
-            com.simohypers.limusic.kotlinytmusicscraper.models.Album(
-                id = this.album?.id ?: "",
-                name = this.album?.name ?: "",
-            ),
-        duration = this.durationSeconds,
-        thumbnail = this.thumbnails?.lastOrNull()?.url ?: "",
-        explicit = this.isExplicit,
-    )
 
 internal fun com.simohypers.limusic.lyrics.domain.Lyrics.toLyrics(): Lyrics {
     val lines: ArrayList<Line> = arrayListOf()
@@ -154,7 +136,8 @@ internal fun YouTubeInitialPage.toTrack(): Track {
         artists =
             listOf(
                 Artist(
-                    name = initialPage.videoDetails?.author ?: "",
+                    // An auto-generated track's channel is "<artist> - Topic"; the artist is the name.
+                    name = initialPage.videoDetails?.author?.removeSuffix(" - Topic")?.trim() ?: "",
                     id = initialPage.videoDetails?.channelId,
                 ),
             ),

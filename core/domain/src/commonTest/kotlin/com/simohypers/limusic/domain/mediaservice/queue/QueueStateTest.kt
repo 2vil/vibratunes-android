@@ -432,6 +432,24 @@ class QueueStateTest {
         assertEquals("RDAMPLPL1", q.radioSeed)
     }
 
+    // #75: a page's Play (no row picked) under carried-over shuffle starts anywhere, not on the top row.
+    @Test
+    fun headerPlayUnderStickyShuffleStartsAnywhere() {
+        val tracks = (0 until 20).map { song("p$it") }
+        val firsts =
+            (1..10).map {
+                val q = queue(song("x"))
+                q.shuffleOrig = q.items.toMutableList()
+                q.startTracks(tracks, null, "VLPL1", "List", shuffle = false, sticky = true, whole = false, positionMs = 0)
+                assertTrue(q.shuffled)
+                q.items[q.current].videoId
+            }
+        assertTrue(firsts.any { it != "p0" }, "ten header plays all started on the top row")
+        val q = queue(song("x"))
+        q.startTracks(tracks, null, "VLPL1", "List", shuffle = false, sticky = true, whole = false, positionMs = 0)
+        assertEquals("p0", q.items[q.current].videoId, "not shuffled: the top row")
+    }
+
     @Test
     fun aPlayNextOfARowAlreadyQueuedMovesIt() {
         val q = queue(song("now"), queued("a"), queued("b"), song("p1"))

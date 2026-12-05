@@ -54,6 +54,7 @@ internal class MessageCodec {
                 MessageTypes.REJECT_SUGGESTION ->
                     msg("reject_suggestion") { put("id", (payload as RejectSuggestionPayload).suggestionId) }
                 MessageTypes.REQUEST_SYNC -> msg("request_sync")
+                MessageTypes.SET_GUEST_CONTROL -> msg("set_guest_control") { put("on", (payload as GuestControlPayload).on) }
                 MessageTypes.RECONNECT -> msg("reconnect") { put("session_token", (payload as ReconnectPayload).sessionToken) }
                 MessageTypes.PING -> msg("ping")
                 MessageTypes.JOIN_LINK -> {
@@ -132,6 +133,9 @@ internal class MessageCodec {
                         lastUpdate = s.lastUpdate,
                         queue = s.queue,
                         volume = s.volume,
+                        guestControl = s.guestControl,
+                        shuffle = s.shuffle,
+                        repeat = s.repeat,
                     )
             }
             "suggestion_received" -> {
@@ -148,6 +152,7 @@ internal class MessageCodec {
             "suggestion_rejected" ->
                 MessageTypes.SUGGESTION_REJECTED to SuggestionRejectedPayload(suggestionId = o.str("id"), reason = o.str("reason"))
             "kicked" -> MessageTypes.KICKED to KickedPayload(reason = o.str("reason"))
+            "guest_control" -> MessageTypes.GUEST_CONTROL to GuestControlPayload(on = o.bool("on"))
             "error" -> MessageTypes.ERROR to ErrorPayload(code = o.str("code"), message = o.str("message"))
             "pong" -> MessageTypes.PONG to null
             "link_joined" ->
@@ -183,6 +188,8 @@ internal class MessageCodec {
             // Limusic guests start or hold a new track from this flag alone; there is no PLAY after it.
             put("playing", p.playing ?: (kind == PlaybackActions.PLAY))
             put("volume", p.volume.toDouble())
+            p.shuffle?.let { put("shuffle", it) }
+            p.repeat?.let { put("repeat", it) }
         }
     }
 
@@ -201,6 +208,8 @@ internal class MessageCodec {
             capturedAtServerTime = serverTime,
             // Only change_track carries a meaningful flag; play and pause say it with their kind.
             playing = if (kind == PlaybackActions.CHANGE_TRACK) bool("playing") else null,
+            shuffle = this["shuffle"]?.jsonPrimitive?.booleanOrNull,
+            repeat = optStr("repeat"),
         )
     }
 
@@ -294,6 +303,7 @@ internal class MessageCodec {
                                 if (item.queuedEnd) put("queued_end", true)
                                 item.queuedFrom?.let { put("queued_from", it) }
                                 if (item.autoplay) put("autoplay", true)
+                                if (item.suggested) put("suggested", true)
                             },
                         )
                     }
@@ -302,6 +312,7 @@ internal class MessageCodec {
             put("offset", offset)
             put("current", current)
             put("shuffle", shuffle)
+            if (dynamic) put("dynamic", true)
             put("repeat", repeat)
             source?.let { put("source", it) }
             autoplay?.let { put("autoplay", it) }
@@ -318,11 +329,13 @@ internal class MessageCodec {
                         queuedEnd = o.bool("queued_end"),
                         queuedFrom = o.optStr("queued_from"),
                         autoplay = o.bool("autoplay"),
+                        suggested = o.bool("suggested"),
                     )
                 }.orEmpty(),
             offset = int("offset"),
             current = int("current"),
             shuffle = bool("shuffle"),
+            dynamic = bool("dynamic"),
             repeat = str("repeat").ifBlank { "off" },
             source = optStr("source"),
             autoplay = this["autoplay"]?.jsonPrimitive?.booleanOrNull,
@@ -373,6 +386,9 @@ internal class MessageCodec {
             lastUpdate = long("last_update_ms"),
             volume = (this["volume"]?.jsonPrimitive?.let { runCatching { it.double }.getOrNull() } ?: 0.0).toFloat(),
             queue = (this["queue"] as? JsonArray)?.map { it.jsonObject.toTrack() }.orEmpty(),
+            guestControl = bool("guest_control"),
+            shuffle = bool("shuffle"),
+            repeat = str("repeat"),
         )
 
     private fun JsonObject.toTrack() =

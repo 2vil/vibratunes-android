@@ -18,6 +18,7 @@ import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
 import com.simohypers.limusic.domain.mediaservice.handler.PlaylistType
 import com.simohypers.limusic.domain.mediaservice.handler.QueueData
+import com.simohypers.limusic.domain.mediaservice.handler.ShuffleMode
 import com.simohypers.limusic.domain.repository.LocalPlaylistRepository
 import com.simohypers.limusic.domain.repository.PlaylistRepository
 import com.simohypers.limusic.domain.repository.SongRepository
@@ -60,6 +61,10 @@ import org.jetbrains.compose.resources.getPluralString
 import org.koin.core.component.inject
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.auto_created_by_youtube_music
+import limusic.composeapp.generated.resources.collab_disabled
+import limusic.composeapp.generated.resources.collab_left_unlisted
+import limusic.composeapp.generated.resources.collab_refused
+import limusic.composeapp.generated.resources.collab_remove_own_only
 import limusic.composeapp.generated.resources.download_nothing_missing
 import limusic.composeapp.generated.resources.downloading
 import limusic.composeapp.generated.resources.downloading_n_songs
@@ -110,9 +115,17 @@ class PlaylistViewModel(
     private var _tracksListState = MutableStateFlow<ListState>(ListState.IDLE)
     val tracksListState: StateFlow<ListState> = _tracksListState
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing
+
     private var playlistEntityJob: Job? = null
     private var continuationJob: Job? = null
     private var sortJob: Job? = null
+
+    // walkAll stores the list on the playlist row only when every page came from YouTube: a list
+    // read back from the row offline, or one a page failed in, cut the stored playlist short (#76).
+    private var listFromYouTube = true
+    private var mutationRevision = 0L
 
     // --- sorting (PlaylistSorting.kt, desktop's playlist page) ---
     private val dataStoreManager: DataStoreManager by inject<DataStoreManager>()
@@ -210,6 +223,7 @@ class PlaylistViewModel(
             _tracks.value = data.first.tracks
             _continuation.value = data.second
             _tracksListState.value = if (data.second.isNullOrEmpty()) ListState.PAGINATION_EXHAUST else ListState.IDLE
+            listFromYouTube = true
         } else {
             makeToast(getString(Res.string.sort_failed))
         }
@@ -226,6 +240,7 @@ class PlaylistViewModel(
         _uiState.value = Loading
         _playlistEntity.value = null
         _removed.value = 0
+        listFromYouTube = true
     }
 
     fun getData(id: String) {
@@ -288,39 +303,7 @@ class PlaylistViewModel(
                         val data = res.data
                         when (res) {
                             is Resource.Success if (data != null) -> {
-                                Logger.d(tag, "Playlist data: $data")
-                                log("Playlist endpoint: ${data.first.shuffleEndpoint}")
-                                val menu = data.first.sortMenu
-                                _sortState.update { it.copy(menu = menu, sort = if (saved == null) menu?.selected ?: PlaylistSort.DEFAULT else it.sort) }
-                                // Tracks first: a menu waiting on Success reads them straight away.
-                                _tracks.value = data.first.tracks
-                                _continuation.value = data.second
-                                if (data.second.isNullOrEmpty()) _tracksListState.value = ListState.PAGINATION_EXHAUST
-                                _uiState.value =
-                                    Success(
-                                        data =
-                                            PlaylistState(
-                                                id = data.first.id,
-                                                title = data.first.title,
-                                                isRadio = false,
-                                                author = data.first.author,
-                                                thumbnail =
-                                                    data.first.thumbnails
-                                                        .lastOrNull()
-                                                        ?.url,
-                                                description = data.first.description,
-                                                trackCount = data.first.trackCount,
-                                                year = data.first.year,
-                                                shuffleEndpoint = data.first.shuffleEndpoint,
-                                                radioEndpoint = data.first.radioEndpoint,
-                                                privacy = data.first.privacy,
-                                                owned = data.first.owned,
-                                                authorThumbnail = data.first.authorThumbnail,
-                                                duration = data.first.duration,
-                                            ),
-                                    )
-                                getPlaylistEntity(id = data.first.id, playlistBrowse = data.first)
-                                if (_sortState.value.localSorting) sortJob = viewModelScope.launch { walkAll() }
+                                applyLoadedPlaylist(data, useMenuDefaultSort = saved == null)
                             }
 
                             else -> {
@@ -330,6 +313,85 @@ class PlaylistViewModel(
                     }
             }
         }
+    }
+
+    /** Silently reloads header, tracks, and contributor state without clearing the screen. */
+    fun refresh() {
+        val id = playlistId
+        if (id.isEmpty() || id.isRadioPlaylistId() || _isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                val currentSort = _sortState.value
+                val capturedSort = currentSort.sort
+                val capturedDesc = currentSort.desc
+                val capturedMutationRev = mutationRevision
+                val res =
+                    playlistRepository
+                        .getPlaylistData(id, getString(Res.string.view_count), fetchSort(capturedSort), capturedDesc)
+                        .firstOrNull()
+                if (playlistId != id) return@launch
+                if (_sortState.value.sort != capturedSort || _sortState.value.desc != capturedDesc) return@launch
+                if (mutationRevision != capturedMutationRev) return@launch
+                val data = res?.data
+                if (res is Resource.Success && data != null) {
+                    sortJob?.cancel()
+                    continuationJob?.cancel()
+                    applyLoadedPlaylist(data, useMenuDefaultSort = false)
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    private fun applyLoadedPlaylist(
+        data: Pair<PlaylistBrowse, String?>,
+        useMenuDefaultSort: Boolean,
+    ) {
+        Logger.d(tag, "Playlist data: $data")
+        log("Playlist endpoint: ${data.first.shuffleEndpoint}")
+        val menu = data.first.sortMenu
+        _sortState.update {
+            it.copy(
+                menu = menu,
+                sort = if (useMenuDefaultSort) menu?.selected ?: PlaylistSort.DEFAULT else it.sort,
+                resorting = false,
+            )
+        }
+        // Tracks first: a menu waiting on Success reads them straight away.
+        _tracks.value = data.first.tracks
+        _continuation.value = data.second
+        _tracksListState.value = if (data.second.isNullOrEmpty()) ListState.PAGINATION_EXHAUST else ListState.IDLE
+        _removed.value = 0
+        listFromYouTube = true
+        _uiState.value =
+            Success(
+                data =
+                    PlaylistState(
+                        id = data.first.id,
+                        title = data.first.title,
+                        isRadio = false,
+                        author = data.first.author,
+                        thumbnail =
+                            data.first.thumbnails
+                                .lastOrNull()
+                                ?.url,
+                        description = data.first.description,
+                        trackCount = data.first.trackCount,
+                        year = data.first.year,
+                        shuffleEndpoint = data.first.shuffleEndpoint,
+                        radioEndpoint = data.first.radioEndpoint,
+                        privacy = data.first.privacy,
+                        owned = data.first.owned,
+                        authorThumbnail = data.first.authorThumbnail,
+                        authorThumbnails = data.first.authorThumbnails,
+                        duration = data.first.duration,
+                        collaborative = data.first.collaborative,
+                    ),
+            )
+        getPlaylistEntity(id = data.first.id, playlistBrowse = data.first)
+        if (_sortState.value.localSorting) sortJob = viewModelScope.launch { walkAll() }
     }
 
     fun getContinuationTrack(
@@ -349,6 +411,7 @@ class PlaylistViewModel(
                         continuation,
                         fromPlaylist = true,
                     ).collectLatest { res ->
+                        if (res.first == null) listFromYouTube = false
                         res.first?.forEach { track ->
                             songRepository
                                 .insertSong(
@@ -401,7 +464,9 @@ class PlaylistViewModel(
                             )
                         }
                     } else {
-                        _playlistEntity.value = playlistEntity
+                        // The row keeps the cover it was saved with; offline would show that one.
+                        playlistRepository.refreshPlaylistInfo(playlistBrowse)
+                        _playlistEntity.value = playlistRepository.getPlaylist(id).firstOrNull() ?: playlistEntity
                         playlistRepository.updatePlaylistInLibrary(
                             playlistId = id,
                             inLibrary = now(),
@@ -448,6 +513,7 @@ class PlaylistViewModel(
                                     year = playlistEntity.year ?: now().year.toString(),
                                 ),
                         )
+                    listFromYouTube = false
                     playlistEntity.tracks?.let {
                         songRepository
                             .getSongsByListVideoId(it)
@@ -477,6 +543,34 @@ class PlaylistViewModel(
             }
             getFullTracks { }
         }
+    }
+
+    /**
+     * The playlist's own tracks in random order, like desktop; the rest of a long one is walked in
+     * the background and mixed in as it arrives. [dynamic] is the shuffle menu's pick, null when the
+     * page has no menu and sticky shuffle decides.
+     */
+    private fun shufflePlay(
+        data: PlaylistState,
+        dynamic: Boolean?,
+    ) {
+        val loadedList = tracks.value
+        if (loadedList.isEmpty()) {
+            makeToast(getString(Res.string.playlist_is_empty))
+            return
+        }
+        setQueueData(
+            QueueData.Data(
+                listTracks = loadedList.toCollection(arrayListOf<Track>()),
+                playlistId = data.id,
+                playlistName = data.title,
+                playlistType = PlaylistType.PLAYLIST,
+                continuation = continuation.value,
+                shuffle = true,
+                dynamic = dynamic,
+            ),
+        )
+        loadMediaItem(loadedList.first(), Config.PLAYLIST_CLICK, null)
     }
 
     fun onUIEvent(event: PlaylistUIEvent) {
@@ -525,31 +619,14 @@ class PlaylistViewModel(
                     loadMediaItem(
                         clickedSong,
                         Config.PLAYLIST_CLICK,
-                        0,
+                        null,
                     )
                 }
             }
 
-            PlaylistUIEvent.Shuffle -> {
-                // The playlist's own tracks in random order, like desktop; the rest of a long one
-                // is walked in the background and mixed in as it arrives.
-                val loadedList = tracks.value
-                if (loadedList.isEmpty()) {
-                    makeToast(getString(Res.string.playlist_is_empty))
-                    return
-                }
-                setQueueData(
-                    QueueData.Data(
-                        listTracks = loadedList.toCollection(arrayListOf<Track>()),
-                        playlistId = data.id,
-                        playlistName = data.title,
-                        playlistType = PlaylistType.PLAYLIST,
-                        continuation = continuation.value,
-                        shuffle = true,
-                    ),
-                )
-                loadMediaItem(loadedList.first(), Config.PLAYLIST_CLICK, null)
-            }
+            PlaylistUIEvent.Shuffle -> shufflePlay(data, dynamic = null)
+
+            is PlaylistUIEvent.ShuffleIn -> shuffleFrom(event.mode, data.id) { dynamic -> shufflePlay(data, dynamic) }
 
             PlaylistUIEvent.StartRadio -> {
                 // Without one from the page, the same radio Limusic desktop starts for a playlist.
@@ -621,6 +698,7 @@ class PlaylistViewModel(
             state == ListState.PAGINATION_EXHAUST
         }
         _playlistEntity.value
+            ?.takeIf { listFromYouTube }
             ?.copy(
                 tracks = tracks.value.toListVideoId(),
                 trackCount = tracks.value.size,
@@ -698,6 +776,7 @@ class PlaylistViewModel(
             playlistRepository.editYourYouTubePlaylist(id, title, description, privacy, cover).collect {
                 when (it) {
                     is Resource.Success -> {
+                        mutationRevision++
                         getData(id)
                         makeToast(getString(Res.string.playlist_saved))
                         onResult(true)
@@ -707,6 +786,59 @@ class PlaylistViewModel(
                         makeToast("${getString(Res.string.error)}: ${it.message}")
                         onResult(false)
                     }
+                }
+            }
+        }
+    }
+
+    /** Turns playlist collaboration on/off and patches [uiState] without reloading the page. */
+    fun setPlaylistCollaboration(
+        enabled: Boolean,
+        makeUnlisted: Boolean,
+        rotating: Boolean = false,
+        onResult: (inviteLink: String?, error: String?) -> Unit,
+    ) {
+        val id =
+            uiState.value.data?.id ?: run {
+                onResult(null, "Missing playlist")
+                return
+            }
+        viewModelScope.launch {
+            when (val res = playlistRepository.setPlaylistCollaboration(id, enabled, makeUnlisted, rotating)) {
+                is Resource.Success -> {
+                    mutationRevision++
+                    val current = _uiState.value
+                    if (current is Success && current.data != null && current.data.id == id) {
+                        val updatedPrivacy =
+                            if (enabled && makeUnlisted) "UNLISTED" else current.data.privacy
+                        val updated =
+                            current.data.copy(
+                                collaborative = enabled,
+                                privacy = updatedPrivacy,
+                            )
+                        if (updated != current.data) {
+                            _uiState.value = Success(updated)
+                        }
+                    }
+                    if (!enabled) {
+                        makeToast(getString(Res.string.collab_disabled))
+                    }
+                    onResult(res.data?.takeIf { it.isNotEmpty() }, null)
+                }
+
+                is Resource.Error -> {
+                    val msg = res.message ?: "Unknown error"
+                    log("Playlist collaboration failed: $msg")
+                    makeToast(
+                        getString(
+                            when (msg) {
+                                PlaylistRepository.COLLAB_REFUSED -> Res.string.collab_refused
+                                PlaylistRepository.COLLAB_LEFT_UNLISTED -> Res.string.collab_left_unlisted
+                                else -> Res.string.youtube_write_failed
+                            },
+                        ),
+                    )
+                    onResult(null, msg)
                 }
             }
         }
@@ -732,6 +864,7 @@ class PlaylistViewModel(
                 var failed = 0
                 tracks.forEach { track ->
                     if (songRepository.updateLikeStatus(track.videoId, 0)) {
+                        mutationRevision++
                         _tracks.update { rows -> rows.filterNot { it.videoId == track.videoId } }
                         _removed.update { it + 1 }
                     } else {
@@ -740,13 +873,26 @@ class PlaylistViewModel(
                 }
                 makeToast(getString(if (failed > 0) Res.string.youtube_write_failed else Res.string.removed_from_liked_music))
             } else {
-                val targets = tracks.mapNotNull { track -> track.setVideoId?.let { track.videoId to it } }
-                if (targets.isEmpty()) return@launch
+                val isCollaborative = uiState.value.data?.collaborative == true
+                val targets =
+                    tracks.mapNotNull { track ->
+                        track.setVideoId
+                            ?.takeIf { !isCollaborative || track.removableFromPlaylist }
+                            ?.let { track.videoId to it }
+                    }
+                // A collaborator can take out only the songs they added.
+                val ownOnly = isCollaborative && targets.size < tracks.size
+                if (targets.isEmpty()) {
+                    if (ownOnly) makeToast(getString(Res.string.collab_remove_own_only))
+                    onDone()
+                    return@launch
+                }
                 if (playlistRepository.removePlaylistItems(id, targets)) {
+                    mutationRevision++
                     val gone = targets.mapTo(HashSet()) { it.second }
                     _tracks.update { rows -> rows.filterNot { it.setVideoId in gone } }
                     _removed.update { it + targets.size }
-                    makeToast(getString(Res.string.removed_from_this_playlist))
+                    makeToast(getString(if (ownOnly) Res.string.collab_remove_own_only else Res.string.removed_from_this_playlist))
                 } else {
                     makeToast(getString(Res.string.youtube_write_failed))
                 }
@@ -815,6 +961,11 @@ sealed class PlaylistUIEvent {
     data object PlayAll : PlaylistUIEvent()
 
     data object Shuffle : PlaylistUIEvent()
+
+    /** The header's shuffle menu: switch the playing page's mode in place, or start it in [mode]. */
+    data class ShuffleIn(
+        val mode: ShuffleMode,
+    ) : PlaylistUIEvent()
 
     data object StartRadio : PlaylistUIEvent()
 
