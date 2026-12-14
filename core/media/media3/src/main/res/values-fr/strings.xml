@@ -12,4 +12,7 @@
     <string name="home">Accueil</string>
     <string name="song">Morceau</string>
     <string name="radio">Radio</string>
+    <string name="shuffle">Lecture aléatoire</string>
+    <string name="dynamic_shuffle">Lecture aléatoire dynamique</string>
+    <string name="link_playing_on">Lecture sur %1$s</string>
 </resources>
