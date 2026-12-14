@@ -15,4 +15,25 @@
     <string name="shuffle">Lecture aléatoire</string>
     <string name="dynamic_shuffle">Lecture aléatoire dynamique</string>
     <string name="link_playing_on">Lecture sur %1$s</string>
+    <string name="repeat_one">Répéter le titre</string>
+    <string name="repeat_all">Tout répéter</string>
+    <string name="repeat_off">Répétition désactivée</string>
+    <string name="available_online">Disponible en ligne</string>
+    <string name="favorites">Favoris</string>
+    <string name="track">piste(s)</string>
+    <plurals name="n_song">
+        <item quantity="one">%d morceau</item>
+        <item quantity="many">%d morceaux</item>
+        <item quantity="other">%d morceaux</item>
+    </plurals>
+    <plurals name="downloads_finished">
+        <item quantity="one">%d morceau téléchargé</item>
+        <item quantity="many">%d morceaux téléchargés</item>
+        <item quantity="other">%d morceaux téléchargés</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%d n\'a pas pu être téléchargé</item>
+        <item quantity="many">%d n\'ont pas pu être téléchargés</item>
+        <item quantity="other">%d n\'ont pas pu être téléchargés</item>
+    </plurals>
 </resources>
