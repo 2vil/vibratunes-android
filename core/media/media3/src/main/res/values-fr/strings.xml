@@ -1,3 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="view_count">%1$s vues</string>
+    <string name="liked">Aimés</string>
+    <string name="like">J\'aime</string>
+    <string name="download">Télécharger</string>
+    <string name="downloaded">Téléchargé</string>
+    <string name="search">Rechercher</string>
+    <string name="songs">Titres</string>
+    <string name="playlists">Playlists</string>
+    <string name="library">Bibliothèque</string>
+    <string name="home">Accueil</string>
+    <string name="song">Morceau</string>
+    <string name="radio">Radio</string>
 </resources>
