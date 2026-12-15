@@ -1,3 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="subscribers">%1$s pengikut</string>
+    <string name="view_count">%1$s didengar</string>
+    <string name="liked">Disukai</string>
+    <string name="liked_songs">Lagu yang Disukai</string>
+    <string name="liked_songs_by">Oleh %1$s</string>
+    <plurals name="liked_songs_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <string name="like">Suka</string>
+    <string name="dislike">Tidak suka</string>
+    <string name="remove_dislike">Hapus tidak suka</string>
+    <string name="download">Unduh</string>
+    <string name="downloaded">Terunduh</string>
+    <string name="library_downloads">Unduhan</string>
+    <string name="new_playlist">Daftar putar baru</string>
+    <string name="see_all">Lihat semua</string>
+    <plurals name="library_followed_count">
+        <item quantity="one">%1$d followed</item>
+        <item quantity="other">%1$d pengikut</item>
+    </plurals>
+    <string name="downloading">Mengunduh</string>
+    <string name="show">Tampilkan</string>
 </resources>
