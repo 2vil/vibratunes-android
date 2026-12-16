@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="subscribers">%1$s pengikut</string>
-    <string name="view_count">%1$s didengar</string>
+    <string name="view_count">%1$s tayangan</string>
     <string name="liked">Disukai</string>
     <string name="liked_songs">Lagu yang Disukai</string>
     <string name="liked_songs_by">Oleh %1$s</string>
@@ -43,7 +43,7 @@
     <string name="popular">Populer</string>
     <string name="error">Error</string>
     <string name="retry">Coba lagi</string>
-    <string name="removed_download">Menghapus unduhan</string>
+    <string name="removed_download">Unduhan dihapus</string>
     <string name="remove">Hapus</string>
     <string name="remove_download">Hapus unduhan</string>
     <string name="tap_again_to_remove">Tap lagi untuk menghapus</string>
@@ -108,8 +108,8 @@
     <string name="unsynced">Tidak tersinkronisasi</string>
     <string name="playlist_is_empty">Playlist ini kosong</string>
     <string name="clear_player_cache">Bersihkan cache pemutar</string>
-    <string name="cancel">Batalkan</string>
-    <string name="clear">Bersihkan</string>
+    <string name="cancel">Batal</string>
+    <string name="clear">Hapus</string>
     <string name="content_country">Negara konten</string>
     <string name="change">Ubah</string>
     <string name="quality">Kualitas</string>
@@ -329,4 +329,35 @@
     <string name="lyrics_offset_value">%1$s ms</string>
     <string name="lyrics_offset_invalid">Masukkan angka bulat dalam milidetik</string>
     <string name="lyrics_romanization">Romanisasi lirik</string>
+    <string name="na_na">NA:NA</string>
+    <string name="in_search">di Pencarian</string>
+    <string name="lyrics_romanization_description">Tampilkan lirik dalam alfabet latin untuk bahasa yang kamu pilih</string>
+    <string name="romanization_japanese_dict_downloading">Mengunduh kamus bahasa Jepang…</string>
+    <string name="romanization_japanese_dict_ready">Kamus bahasa Jepang terunduh</string>
+    <string name="romanization_japanese_dict_failed">Tidak dapat mengunduh kamus bahasa Jepang. Periksa koneksimu dan pilih bahasa Jepang untuk mencoba kembali.</string>
+    <string name="custom_color">Warna kustom</string>
+    <string name="appearance_mode">Terang atau gelap</string>
+    <string name="appearance_mode_hint">Sistem mengikuti pengaturan ponselmu dan ikut berubah secara otomatis.</string>
+    <string name="appearance_mode_amoled">AMOLED tetap hitam di mode terang.</string>
+    <string name="appearance_colors">Warna</string>
+    <string name="appearance_accent">Warna aksen</string>
+    <string name="appearance_accent_hint">Tombol, seek bar, dan apa pun yang sedang dipilih.</string>
+    <string name="appearance_accent_theme">Warna aksen bawaan tema</string>
+    <string name="appearance_accent_wallpaper">Dari wallaper kamu</string>
+    <string name="appearance_accent_artwork_note">Saat lagu diputar, warna aksen diambil dari sampulnya. Nonaktifkan Sesuaikan warna dengan sampul untuk melihat warna ini.</string>
+    <string name="appearance_tint">Nuansa warna latar belakang</string>
+    <string name="appearance_tint_hint">Memberi nuansa warna pada abu-abu: permukaan, batas, dan teks sekunder.</string>
+    <string name="appearance_tint_palette">Hanya mewarnai tema default, %1$s memiliki warnanya sendiri.</string>
+    <string name="appearance_reset">Atur ulang ke tema</string>
+    <string name="appearance_reset_hint">Menghilangkan aksen, nuansa warna, kebulatan sudut, dan font. Tetap mempertahankan tema serta font yang sudah termuat.</string>
+    <string name="appearance_player">Pemutar</string>
+    <string name="open_player_on_play">Buka pemutar saat Anda menekan putar</string>
+    <string name="flat_progress_bar">Bilah progres datar</string>
+    <string name="flat_progress_bar_info">Hanya garis lurus sebagai pengganti gelombang, di dalam pemutar dan di sekeliling sampul pemutar mini.</string>
+    <string name="compact_nav_bar">Bilah navigasi ringkas</string>
+    <string name="compact_nav_bar_info">Bilah tab bawah lebih ramping, hanya ikon.</string>
+    <string name="nav_bar_tabs">Tab bilah navigasi</string>
+    <string name="nav_bar_tabs_info">Tab yang ditampilkan di bilahnya dan urutannya.</string>
+    <string name="nav_bar_tabs_hint">Seret tab untuk memindahkannya. Bilah ini memuat hingga %1$d tab, dan Beranda tidak dapat dipindahkan.</string>
+    <string name="cover_lyric_romanized">Baris lirik romanisasi</string>
 </resources>
