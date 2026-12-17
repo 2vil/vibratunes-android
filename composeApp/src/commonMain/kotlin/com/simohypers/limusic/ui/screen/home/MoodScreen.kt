@@ -305,6 +305,9 @@ internal fun CoverCard(
     ratio: Float = 1f,
     round: Boolean = false,
     explicit: Boolean = false,
+    // 2 in a LazyRow: it's as tall as its tallest visible card, so mixed one- and two-line titles
+    // make it, and everything under it, jump while it scrolls.
+    titleMinLines: Int = 1,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -324,6 +327,7 @@ internal fun CoverCard(
             title,
             style = typo().titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
+            minLines = titleMinLines,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = align,

@@ -151,7 +151,7 @@ object SUPPORTED_LOCATION {
 }
 
 /**
- * The app's UI languages; English is the source catalog and the only one shipped so far.
+ * The app's UI languages; English is the source catalog.
  *
  * Translations come from Weblate as `composeResources/values-<code>/strings.xml`. Registering one
  * takes three edits: a name + code here, a `<locale>` in androidApp's `res/xml/locale_config.xml`,
@@ -159,8 +159,8 @@ object SUPPORTED_LOCATION {
  * are two. A stored language that is not listed here falls back to English (MainActivity).
  */
 object SUPPORTED_LANGUAGE {
-    val items: Array<CharSequence> = arrayOf("English", "Français")
-    val codes: Array<String> = arrayOf("en-US", "fr-FR")
+    val items: Array<CharSequence> = arrayOf("English", "Español", "Français", "Italiano", "Português", "Tiếng Việt")
+    val codes: Array<String> = arrayOf("en-US", "es-ES", "fr-FR", "it-IT", "pt-PT", "vi-VN")
 
     fun getLanguageFromCode(code: String?): String {
         val index = codes.indexOf(code)

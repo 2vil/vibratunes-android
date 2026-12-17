@@ -98,13 +98,17 @@ interface PlaylistRepository {
 
     fun getMixedForYou(): Flow<List<PlaylistsResult>?>
 
-    /** Edits a playlist you own. A null field is left as it is; [cover] is a square JPEG/PNG. */
+    /**
+     * Edits a playlist you own. A null field is left as it is; [cover] is a square JPEG/PNG on the
+     * phone, kept here whether or not YouTube takes it. Success carries [COVER_REFUSED] or
+     * [COVER_NOT_SENT] when it didn't.
+     */
     fun editYourYouTubePlaylist(
         playlistId: String,
         title: String?,
         description: String?,
         privacy: String?,
-        cover: ByteArray?,
+        cover: String?,
     ): Flow<Resource<String>>
 
     /**
@@ -139,5 +143,7 @@ interface PlaylistRepository {
     companion object {
         const val COLLAB_REFUSED = "collab_refused"
         const val COLLAB_LEFT_UNLISTED = "collab_left_unlisted"
+        const val COVER_REFUSED = "cover_refused"
+        const val COVER_NOT_SENT = "cover_not_sent"
     }
 }

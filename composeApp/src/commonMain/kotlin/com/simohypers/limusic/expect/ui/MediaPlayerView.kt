@@ -41,3 +41,7 @@ expect fun MediaPlayerViewWithSubtitle(
  */
 @Composable
 expect fun rememberVideoAspectRatio(playerName: String): Float?
+
+/** False once the track [playerName] plays is known to have no picture (a download played without its video). */
+@Composable
+expect fun rememberHasPicture(playerName: String): Boolean

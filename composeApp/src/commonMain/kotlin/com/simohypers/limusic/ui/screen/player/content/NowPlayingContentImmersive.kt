@@ -108,6 +108,7 @@ import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.Subtitles
 import com.simohypers.limusic.ui.icon.SubtitlesOff
 import com.simohypers.limusic.expect.ui.PlatformBackHandler
+import com.simohypers.limusic.ui.screen.player.artworkPageKey
 import com.simohypers.limusic.ui.screen.player.content.immersive.ImmersiveBottomCluster
 import com.simohypers.limusic.ui.screen.player.content.immersive.ImmersiveHeaderActions
 import com.simohypers.limusic.ui.screen.player.content.immersive.ImmersiveLyricStrip
@@ -494,10 +495,7 @@ private fun ImmersiveMainView(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
             userScrollEnabled = !isRepeatOne && state.artworkQueue.isNotEmpty(),
-            key = { idx ->
-                val vid = state.artworkQueue.getOrNull(idx)?.videoId.orEmpty()
-                "immersiveArtwork_${vid}_$idx"
-            },
+            key = { idx -> artworkPageKey("immersiveArtwork", state.artworkQueue, idx) },
         ) { page ->
             ImmersiveArtworkPage(
                 state = state,

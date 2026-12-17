@@ -9,8 +9,14 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.simohypers.limusic.common.AppVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatform.getKoin
 import java.io.File
@@ -94,6 +100,7 @@ private suspend fun install(
 ): String? {
     val action = "${context.packageName}.UPDATE_STATUS"
     val verdict = CompletableDeferred<String?>()
+    val prompt = MutableStateFlow<Intent?>(null)
     val receiver =
         object : BroadcastReceiver() {
             override fun onReceive(
@@ -102,9 +109,10 @@ private suspend fun install(
             ) {
                 when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION ->
-                        IntentCompat
-                            .getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                            ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        prompt.value =
+                            IntentCompat
+                                .getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> verdict.complete(null)
                     else -> verdict.complete(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status")
                 }
@@ -140,7 +148,18 @@ private suspend fun install(
                 session.commit(status.intentSender)
             }
         }
-        return verdict.await()
+        // Android drops the system prompt when Limusic isn't on screen (the download finished
+        // while the user was in another app), so it waits for Limusic and comes back each time
+        // Limusic does, until the user answers it.
+        return coroutineScope {
+            val shower =
+                launch {
+                    combine(prompt.filterNotNull(), AppVisible.state) { it, visible -> it.takeIf { visible } }
+                        .filterNotNull()
+                        .collect { context.startActivity(it) }
+                }
+            verdict.await().also { shower.cancel() }
+        }
     } finally {
         context.unregisterReceiver(receiver)
     }

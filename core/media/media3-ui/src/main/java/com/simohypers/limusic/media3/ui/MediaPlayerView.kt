@@ -237,6 +237,28 @@ fun rememberVideoAspectRatio(playerName: String): Float? {
     return size.width / size.height
 }
 
+/**
+ * False once [playerName]'s track is known to have no picture: a downloaded video row built on its
+ * audio alone. True while its tracks are not known yet, so a video's frame does not wait on them.
+ */
+@Composable
+fun rememberHasPicture(playerName: String): Boolean {
+    val player: Player = koinInject(named(playerName))
+    var tracks by remember(player) { mutableStateOf(player.currentTracks) }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onTracksChanged(changed: Tracks) {
+                    tracks = changed
+                }
+            }
+        tracks = player.currentTracks
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return tracks.isEmpty || tracks.containsType(C.TRACK_TYPE_VIDEO)
+}
+
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
 fun MediaPlayerViewWithSubtitle(

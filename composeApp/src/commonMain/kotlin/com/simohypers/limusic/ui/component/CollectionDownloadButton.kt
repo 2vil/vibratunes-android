@@ -42,6 +42,9 @@ fun CollectionDownloadButton(
     onRemove: () -> Unit,
     onDownloadMissing: () -> Unit,
     rereadsList: Boolean = false,
+    keepUpdated: Boolean? = null,
+    keepUpdatedByLibrary: Boolean = false,
+    onKeepUpdated: (Boolean) -> Unit = {},
 ) {
     var sheet by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurface
@@ -74,6 +77,9 @@ fun CollectionDownloadButton(
             onDownloadMissing = onDownloadMissing,
             onRemove = onRemove,
             onDismiss = { sheet = false },
+            keepUpdated = keepUpdated,
+            keepUpdatedByLibrary = keepUpdatedByLibrary,
+            onKeepUpdated = onKeepUpdated,
         )
     }
 }

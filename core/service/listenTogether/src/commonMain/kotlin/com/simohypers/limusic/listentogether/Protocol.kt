@@ -59,6 +59,12 @@ object MessageTypes {
     /** Both directions: a control sent to another device, and the same control forwarded to it. */
     const val REMOTE = "remote"
 
+    /**
+     * Not a wire type: a `remote` whose action is a `sync_*` kind, data shared between linked devices
+     * (plays, searches, theme). Passed through as JSON; the server never reads it.
+     */
+    const val SYNC = "link_sync"
+
     /** Both directions: the player's queue, sent by it and passed on to the others. */
     const val LINK_STATUS = "link_status"
     const val LINK_JOINED = "link_joined"
@@ -398,6 +404,12 @@ data class PairedPayload(
  * the sender's device id. In a Listen Together room: a guest's control for the host ([to] unused),
  * which the server forwards only while the room has guest control.
  */
+data class SyncPayload(
+    val action: kotlinx.serialization.json.JsonObject,
+    val from: String = "",
+    val to: String? = null,
+)
+
 data class RemotePayload(
     val action: RemoteAction,
     val from: String = "",

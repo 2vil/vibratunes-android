@@ -687,6 +687,20 @@ internal class DataStoreManagerImpl(
         }
     }
 
+    // Defaults to on: unset reads as on.
+    override val pauseAtZeroVolume =
+        settingsDataStore.data.map { preferences ->
+            preferences[PAUSE_AT_ZERO_VOLUME] != FALSE
+        }
+
+    override suspend fun setPauseAtZeroVolume(on: Boolean) {
+        withContext(Dispatchers.IO) {
+            settingsDataStore.edit { settings ->
+                settings[PAUSE_AT_ZERO_VOLUME] = if (on) TRUE else FALSE
+            }
+        }
+    }
+
     override val usingProxy =
         settingsDataStore.data.map { preferences ->
             preferences[USING_PROXY] ?: FALSE
@@ -1328,6 +1342,7 @@ internal class DataStoreManagerImpl(
         val LYRICS_TEXT_SIZE = floatPreferencesKey("lyrics_size")
         val LYRICS_ROMANIZED = stringPreferencesKey("lyrics_romanized")
         val OPEN_PLAYER_ON_PLAY = stringPreferencesKey("open_player_on_play")
+        val PAUSE_AT_ZERO_VOLUME = stringPreferencesKey("pause_at_zero_volume")
         val COVER_LYRIC_ROMANIZED = stringPreferencesKey("cover_lyric_romanized")
         val USING_PROXY = stringPreferencesKey("using_proxy")
         val PROXY_TYPE = stringPreferencesKey("proxy_type")

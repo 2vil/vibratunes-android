@@ -41,6 +41,8 @@ actual class Extractor {
         visitorData: String,
     ): WebPoTokens? = poTokenMinter.tokens(videoId, visitorData)
 
+    actual fun webPoTokenRefused() = poTokenMinter.refused()
+
     actual fun liveHlsUrl(videoId: String): String? {
         // Ciphers are only ever solved on the device. PipePipe would otherwise send them to
         // api.pipepipe.dev, which NewPipeDownloaderImpl refuses to reach.

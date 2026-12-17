@@ -45,6 +45,7 @@ kotlin {
                 implementation(projects.autoEqService)
                 implementation(projects.lyricsService)
                 implementation(projects.kotlinYtmusicScraper)
+                implementation(projects.ktorExt)
                 implementation(projects.discord)
                 implementation(projects.listenTogether)
 

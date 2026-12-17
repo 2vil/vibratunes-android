@@ -16,6 +16,9 @@ expect class Extractor() {
         visitorData: String,
     ): WebPoTokens?
 
+    /** googlevideo refused a stream carrying [webPoTokens]' pot. */
+    fun webPoTokenRefused()
+
     /**
      * The HLS playlist of a video that is broadcasting live right now, or null when no extractor
      * produced one.

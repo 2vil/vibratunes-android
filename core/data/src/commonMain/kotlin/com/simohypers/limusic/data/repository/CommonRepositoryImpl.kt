@@ -69,9 +69,6 @@ internal class CommonRepositoryImpl(
                     dataStoreManager.cookie.distinctUntilChanged().collectLatest { cookie ->
                         if (cookie.isNotEmpty()) {
                             youTube.cookie = cookie
-                            youTube.visitorData()?.let {
-                                youTube.visitorData = it
-                            }
                         } else {
                             youTube.cookie = null
                         }
@@ -148,10 +145,15 @@ internal class CommonRepositoryImpl(
                         youTube.dataSyncId = dataSyncId
                     }
                 }
+            // One visitor id for good, as desktop keeps it: fetched once (signed out too), saved, and
+            // never replaced by a fresh one per launch. A new or empty id makes every request look
+            // like a first visit and rebuilds the PoToken minter mid-session (#115). The DataStore
+            // flow re-emits on every settings write, hence the dedupe.
             val visitorDataJob =
                 launch {
-                    dataStoreManager.visitorData.collectLatest { visitorData ->
+                    dataStoreManager.visitorData.distinctUntilChanged().collectLatest { visitorData ->
                         youTube.visitorData = visitorData
+                        if (visitorData.isEmpty()) youTube.visitorData()?.let { dataStoreManager.setVisitorData(it) }
                     }
                 }
 

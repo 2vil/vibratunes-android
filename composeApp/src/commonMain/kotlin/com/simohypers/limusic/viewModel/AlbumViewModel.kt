@@ -95,7 +95,7 @@ class AlbumViewModel(
                                     description = data.description,
                                     length = data.duration ?: "",
                                     listTrack = data.tracks,
-                                    otherVersion = data.otherVersion,
+                                    shelves = data.shelves,
                                     loadState = LocalPlaylistState.PlaylistLoadState.Success,
                                 )
                             }
@@ -324,7 +324,7 @@ data class AlbumUIState(
     val description: String? = null,
     val length: String = "",
     val listTrack: List<Track> = emptyList(),
-    val otherVersion: List<ResultAlbum> = emptyList(),
+    val shelves: List<Pair<String?, List<ResultAlbum>>> = emptyList(),
     val loadState: LocalPlaylistState.PlaylistLoadState = LocalPlaylistState.PlaylistLoadState.Loading,
 ) {
     companion object {

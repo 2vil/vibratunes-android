@@ -26,10 +26,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import com.simohypers.limusic.data.listentogether.LinkSync
+import com.simohypers.limusic.data.listentogether.MAX_SEARCHES
+import com.simohypers.limusic.data.listentogether.SearchMark
+import com.simohypers.limusic.data.listentogether.SearchState
+import com.simohypers.limusic.domain.manager.DataStoreManager
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 internal class SearchRepositoryImpl(
     private val localDataSource: LocalDataSource,
     private val youTube: YouTube,
+    private val dataStore: DataStoreManager,
 ) : SearchRepository {
     override fun getSearchHistory(): Flow<List<SearchHistory>> =
         flow {
@@ -44,12 +53,23 @@ internal class SearchRepositoryImpl(
     override suspend fun deleteSearchHistory() =
         withContext(Dispatchers.IO) {
             localDataSource.deleteSearchHistory()
+            // Kept so a linked device that shares searches clears its list too.
+            noteGone { it.copy(clearedAt = nowMs()) }
         }
 
     override suspend fun deleteSearchQuery(query: String) =
         withContext(Dispatchers.IO) {
             localDataSource.deleteSearchQuery(query)
+            noteGone { it.copy(removed = (listOf(SearchMark(query, nowMs())) + it.removed).take(MAX_SEARCHES)) }
         }
+
+    private suspend fun noteGone(change: (SearchState) -> SearchState) {
+        val now = LinkSync.parseTombs(dataStore.getString(LinkSync.KEY_SEARCHES).first())
+        dataStore.putString(LinkSync.KEY_SEARCHES, LinkSync.encodeTombs(change(now)))
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun nowMs() = Clock.System.now().toEpochMilliseconds()
 
     // One page per search, like desktop: SimpMusic fetched two more pages behind every one, and
     // every request leaves from the owner's IP.

@@ -4,6 +4,7 @@ import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.common.Config
 import com.simohypers.limusic.data.listentogether.DeviceLinkBridge
 import com.simohypers.limusic.data.listentogether.DeviceLinkRepositoryImpl
+import com.simohypers.limusic.data.listentogether.LinkSync
 import com.simohypers.limusic.data.listentogether.ListenTogetherPlaybackBridge
 import com.simohypers.limusic.data.listentogether.ListenTogetherPrefs
 import com.simohypers.limusic.data.listentogether.ListenTogetherRepositoryImpl
@@ -75,10 +76,19 @@ val listenTogetherModule =
                 scope = get<CoroutineScope>(named(Config.SERVICE_SCOPE)),
             ).also { it.start() }
         }
+        single {
+            LinkSync(
+                session = get(),
+                dataStore = get(),
+                local = get(),
+                scope = get<CoroutineScope>(named(Config.SERVICE_SCOPE)),
+            ).also { it.start() }
+        }
         single<DeviceLinkRepository> {
             DeviceLinkRepositoryImpl(
                 session = get(),
                 bridge = get(),
+                sync = get(),
                 dataStore = get(),
                 handler = get(LOCAL_PLAYER_HANDLER),
                 scope = get<CoroutineScope>(named(Config.SERVICE_SCOPE)),

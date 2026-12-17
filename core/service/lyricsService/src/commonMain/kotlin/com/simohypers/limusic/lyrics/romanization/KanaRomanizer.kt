@@ -55,6 +55,8 @@ internal object KanaRomanizer {
             'ぱ' to "pa", 'ぴ' to "pi", 'ぷ' to "pu", 'ぺ' to "pe", 'ぽ' to "po",
             'ぁ' to "a", 'ぃ' to "i", 'ぅ' to "u", 'ぇ' to "e", 'ぉ' to "o",
             'ゃ' to "ya", 'ゅ' to "yu", 'ょ' to "yo", 'ゔ' to "vu",
+            // Full-width punctuation looks out of place in a Latin line; desktop writes these too.
+            '、' to ",", '。' to ".", '？' to "?", '！' to "!", '　' to " ",
         )
 
     private const val KATAKANA_OFFSET = 0x60

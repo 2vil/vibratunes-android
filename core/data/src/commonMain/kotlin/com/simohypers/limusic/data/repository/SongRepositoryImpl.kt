@@ -114,6 +114,8 @@ internal class SongRepositoryImpl(
 
     override suspend fun keptVideoIds(): Set<String> = withContext(Dispatchers.IO) { localDataSource.keptVideoIds().toSet() }
 
+    override suspend fun keptCollectionCovers(): List<String> = withContext(Dispatchers.IO) { localDataSource.keptCollectionCovers() }
+
     override fun downloadCount(videoIds: List<String>): Flow<DownloadCount> = localDataSource.downloadCount(videoIds)
 
     override fun downloadedVideoIds(): Flow<Set<String>> = localDataSource.downloadedVideoIds().map { it.toSet() }.flowOn(Dispatchers.IO)
@@ -142,7 +144,7 @@ internal class SongRepositoryImpl(
     override suspend fun clearHistoryAndOrphanedSongs(): Int =
         withContext(Dispatchers.IO) {
             persistLiveQueueBeforeSweep()
-            localDataSource.deleteAllPlaybackEvents()
+            localDataSource.deleteAllListens()
             val artists = localDataSource.deleteUnfollowedArtists()
             val notifications = localDataSource.deleteNotificationsOfUnfollowedArtists()
             val artistReleases = localDataSource.deleteFollowedArtistReleasesOfUnfollowedArtists()
@@ -226,6 +228,16 @@ internal class SongRepositoryImpl(
         withContext(Dispatchers.IO) {
             localDataSource.updateListenCount(videoId)
         }
+
+    override suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    ) = withContext(Dispatchers.IO) { localDataSource.saveListen(videoId, playedAt, secs) }
+
+    override fun listenTimes() = localDataSource.listenTimes().flowOn(Dispatchers.IO)
+
+    override suspend fun getSongPlaysSince(since: Long) = withContext(Dispatchers.IO) { localDataSource.getSongPlaysSince(since) }
 
     override suspend fun resetTotalPlayTime(videoId: String) =
         withContext(Dispatchers.IO) {

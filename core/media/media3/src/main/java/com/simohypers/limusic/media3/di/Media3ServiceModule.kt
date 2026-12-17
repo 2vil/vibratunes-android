@@ -83,6 +83,9 @@ import com.simohypers.limusic.media3.service.mediasourcefactory.LiveStreamDetect
 import com.simohypers.limusic.media3.service.mediasourcefactory.StreamRefusedException
 import com.simohypers.limusic.media3.service.mediasourcefactory.StreamUnreachableException
 import com.simohypers.limusic.media3.service.mediasourcefactory.MergingMediaSourceFactory
+import com.simohypers.limusic.media3.service.mediasourcefactory.DroppedVideos
+import com.simohypers.limusic.media3.service.mediasourcefactory.VideoDroppedException
+import com.simohypers.limusic.media3.service.mediasourcefactory.hasAudioOf
 import com.simohypers.limusic.media3.service.mediasourcefactory.liveStreamDataSourceFactory
 import com.simohypers.limusic.media3.utils.CoilBitmapLoader
 import kotlinx.coroutines.CoroutineScope
@@ -322,6 +325,15 @@ private fun provideResolvingDataSourceFactory(
             // cache that shrinks under us falls back to resolving a real URL.
             return@Factory dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
         }
+        // A downloaded track's video must never hold up its audio: on a network Android has not
+        // checked, or on any failure below, the track is rebuilt on the download alone.
+        val videoOfDownload = mediaId != videoId && downloadCache.hasAudioOf(videoId)
+
+        fun dropVideo(): Nothing {
+            DroppedVideos.drop(videoId)
+            throw VideoDroppedException(videoId)
+        }
+        if (videoOfDownload && !Connectivity.state.value.validated) dropVideo()
         // Nothing to reach: fail now, before any lookup. The load retries every second until a
         // network is back (PlaybackLoadErrorPolicy), so this has to cost nothing.
         if (!Connectivity.state.value.hasNetwork) throw StreamUnreachableException(videoId)
@@ -392,6 +404,7 @@ private fun provideResolvingDataSourceFactory(
         // for a song whose files are cut off and whose audio plays from HLS segments (#802).
         if (LiveStreamRegistry.isLive(videoId) || HlsAudioFallbacks.isActive(videoId)) throw LiveStreamDetectedException(videoId)
         if (!resolved) {
+            if (videoOfDownload) dropVideo()
             PlaybackRefusals.reasonFor(videoId)?.let { throw StreamRefusedException(videoId, it) }
             if (videoId in UnreachableStreams) throw StreamUnreachableException(videoId)
             Logger.e("Stream", "Failed to resolve stream URL for $mediaId")
@@ -448,7 +461,7 @@ private fun provideMediaSourceFactory(
             coroutineScope,
         ),
         provideExtractorFactory(),
-    ).setLoadErrorHandlingPolicy(PlaybackLoadErrorPolicy())
+    ).setLoadErrorHandlingPolicy(PlaybackLoadErrorPolicy(downloadCache))
 
 /** The proxy the user configured, for every HTTP source the player opens. */
 private fun provideProxy(dataStoreManager: DataStoreManager): Proxy? =
@@ -506,7 +519,6 @@ private fun provideMergingMediaSource(
         ),
         provideLiveStreamMediaSourceFactory(context, streamRepository, dataStoreManager),
         dataStoreManager,
-        context,
         downloadCache,
     )
 

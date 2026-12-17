@@ -407,6 +407,11 @@ interface DataStoreManager {
 
     suspend fun setOpenPlayerOnPlay(on: Boolean)
 
+    /** Settings > Playback > Audio: media volume at zero pauses, back up resumes. On by default. */
+    val pauseAtZeroVolume: Flow<Boolean>
+
+    suspend fun setPauseAtZeroVolume(on: Boolean)
+
     val explicitContentEnabled: Flow<String>
 
     suspend fun setExplicitContentEnabled(enabled: Boolean)

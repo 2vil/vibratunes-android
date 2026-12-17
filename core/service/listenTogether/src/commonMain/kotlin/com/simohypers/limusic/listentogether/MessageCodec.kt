@@ -74,6 +74,13 @@ internal class MessageCodec {
                         p.to?.let { put("to", it) }
                     }
                 }
+                MessageTypes.SYNC -> {
+                    val p = payload as SyncPayload
+                    msg("remote") {
+                        put("action", p.action)
+                        p.to?.let { put("to", it) }
+                    }
+                }
                 MessageTypes.LINK_STATUS -> msg("link_status") { put("status", (payload as LinkStatusPayload).status.toJson()) }
                 // buffer_ready, chat and the rest have no counterpart: Limusic rooms do not wait for
                 // everyone to buffer.
@@ -162,8 +169,12 @@ internal class MessageCodec {
             "pair_code" -> MessageTypes.PAIR_CODE to PairCodePayload(code = o.str("code"), expiresInS = o.long("expires_in_s").toInt())
             "paired" -> MessageTypes.PAIRED to PairedPayload(secret = o.str("secret"))
             "remote" -> {
-                val action = o.obj("action")?.toRemoteAction()
-                MessageTypes.REMOTE to action?.let { RemotePayload(action = it, from = o.str("from")) }
+                val a = o.obj("action")
+                if (a?.optStr("kind")?.startsWith("sync_") == true) {
+                    MessageTypes.SYNC to SyncPayload(action = a, from = o.str("from"))
+                } else {
+                    MessageTypes.REMOTE to a?.toRemoteAction()?.let { RemotePayload(action = it, from = o.str("from")) }
+                }
             }
             else -> type to null
         }

@@ -1,5 +1,6 @@
 package com.simohypers.limusic.ui.screen.other
 
+import com.simohypers.limusic.ui.screen.library.SpotifySourceButton
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.material3.MaterialTheme
 import org.jetbrains.compose.resources.pluralStringResource
@@ -327,6 +328,8 @@ fun PlaylistScreen(
                                             modifier = Modifier.height(48.dp).pillSurface(rounded(24.dp)).padding(horizontal = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
+                                            // Only a playlist imported from a Spotify link draws it.
+                                            if (data.owned || isYourYouTubePlaylist) SpotifySourceButton(data.id, onUpdated = { viewModel.refresh() })
                                             IconButton(onClick = { showSearchBar = true }, modifier = Modifier.size(40.dp)) {
                                                 Icon(LimusicIcons.Search, stringResource(Res.string.search), tint = MaterialTheme.colorScheme.onSurface)
                                             }
@@ -340,6 +343,8 @@ fun PlaylistScreen(
                                                         tint = if (sorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                     )
                                                 }
+                                                val keepUpdated by remember(data.id) { viewModel.keepUpdated(data.id) }.collectAsStateWithLifecycle(false)
+                                                val keepLibrary by remember { viewModel.keepLibraryDownloaded }.collectAsStateWithLifecycle(false)
                                                 CollectionDownloadButton(
                                                     download = download,
                                                     title = data.title,
@@ -348,6 +353,9 @@ fun PlaylistScreen(
                                                     onRemove = viewModel::removeDownload,
                                                     onDownloadMissing = viewModel::downloadMissing,
                                                     rereadsList = true,
+                                                    keepUpdated = keepUpdated,
+                                                    keepUpdatedByLibrary = keepLibrary,
+                                                    onKeepUpdated = { viewModel.setKeepUpdated(data.id, it) },
                                                 )
                                             }
                                             // Nothing to save: your own playlists and Liked Music are yours already.

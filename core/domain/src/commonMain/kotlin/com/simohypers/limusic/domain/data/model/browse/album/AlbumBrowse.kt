@@ -16,7 +16,7 @@ data class AlbumBrowse(
     val tracks: List<Track>,
     val type: String,
     val year: String?,
-    val otherVersion: List<ResultAlbum> = emptyList(),
+    val shelves: List<Pair<String?, List<ResultAlbum>>> = emptyList(),
     /** Saved to the YouTube account's library; null when the page did not say. */
     val inLibrary: Boolean? = null,
     val artistThumbnail: String? = null,

@@ -8,9 +8,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.simohypers.limusic.common.Connectivity
+import com.simohypers.limusic.common.MERGING_DATA_TYPE
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.logger.Logger
 import java.io.IOException
@@ -52,6 +54,16 @@ internal fun Throwable.refusalReason(): String? =
     generateSequence(this) { it.cause }.take(8).filterIsInstance<StreamRefusedException>().firstOrNull()?.reason
 
 /**
+ * Thrown by the stream resolver when the video of a track whose audio is on disk could not be had.
+ * [DroppedVideos] knows it by then, so the track is built again on its audio alone.
+ */
+class VideoDroppedException(
+    val videoId: String,
+) : IOException("$videoId plays from its download; its video could not be had")
+
+internal fun Throwable.isVideoDropped(): Boolean = generateSequence(this) { it.cause }.take(8).any { it is VideoDroppedException }
+
+/**
  * Thrown by a stream resolver when it could not ask for [videoId] at all: no network, or a lookup
  * that got no answer ([com.simohypers.limusic.domain.data.player.UnreachableStreams]).
  */
@@ -79,10 +91,12 @@ internal fun Throwable.isNetworkFailure(): Boolean =
 /**
  * How every player load retries.
  *
- * - A [LiveStreamDetectedException] or a [StreamRefusedException] never does: a live track is
- *   rebuilt as HLS, and a refusal was YouTube's answer, which each retry would ask for again while
- *   the listener sits in silence.
- * - A network failure retries for as long as it takes, and never reaches the player: the player
+ * - A [LiveStreamDetectedException], [VideoDroppedException] or [StreamRefusedException] never
+ *   does: a live track is rebuilt as HLS, a download without its video on its audio alone, and a
+ *   refusal was YouTube's answer, which each retry would ask for again while the listener sits in
+ *   silence.
+ * - A network failure retries for as long as it takes, and never reaches the player (except for a
+ *   downloaded track's video, which is dropped after three; see [DroppedVideos]): the player
  *   plays what it has buffered, then waits in buffering, and plays on from the same spot by itself
  *   once a load gets through. Offline the resolver fails before asking anything, so every second
  *   costs nothing and the music is back within a second of the network.
@@ -90,12 +104,14 @@ internal fun Throwable.isNetworkFailure(): Boolean =
  *   asks for a fresh URL (CrossfadeExoPlayerAdapter.onPlayerError).
  */
 @UnstableApi
-internal class PlaybackLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+internal class PlaybackLoadErrorPolicy(
+    private val downloadCache: Cache,
+) : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val error = loadErrorInfo.exception
         val tries = loadErrorInfo.errorCount
         return when {
-            error.isLiveStreamDetected() || error.refusalReason() != null -> C.TIME_UNSET
+            error.isLiveStreamDetected() || error.isVideoDropped() || error.refusalReason() != null -> C.TIME_UNSET
             error.isNetworkFailure() -> {
                 // The first failure of a run, and then every 30th: enough to see in the App log what
                 // the network did without a line a second.
@@ -106,6 +122,17 @@ internal class PlaybackLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
                         "Load failed on the network (try $tries), retrying: $causes " +
                             "(fds ${java.io.File("/proc/self/fd").list()?.size})",
                     )
+                }
+                // The video of a downloaded track that keeps failing (a few seconds, past a blip) stops
+                // holding up its audio: the player rebuilds the track without it.
+                val download =
+                    loadErrorInfo.loadEventInfo.dataSpec.key
+                        ?.takeIf { it.startsWith(MERGING_DATA_TYPE.VIDEO) }
+                        ?.removePrefix(MERGING_DATA_TYPE.VIDEO)
+                        ?.takeIf(downloadCache::hasAudioOf)
+                if (download != null && tries >= 3) {
+                    DroppedVideos.drop(download)
+                    return C.TIME_UNSET
                 }
                 if (!Connectivity.state.value.hasNetwork) 1_000L else (tries * 1_000L).coerceAtMost(5_000L)
             }

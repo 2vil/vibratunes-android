@@ -95,6 +95,18 @@ import limusic.composeapp.generated.resources.devices_unlink_phone_hint
 import limusic.composeapp.generated.resources.devices_unreachable
 import limusic.composeapp.generated.resources.devices_unsupported
 import limusic.composeapp.generated.resources.devices_wrong_code
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import limusic.composeapp.generated.resources.devices_share
+import limusic.composeapp.generated.resources.devices_share_hint
+import limusic.composeapp.generated.resources.devices_share_off_there
+import androidx.compose.material3.TextButton
+import com.simohypers.limusic.domain.repository.DeviceLinkRepository
+import limusic.composeapp.generated.resources.devices_share_title
+import limusic.composeapp.generated.resources.devices_share_message
+import limusic.composeapp.generated.resources.devices_share_not_now
+import limusic.composeapp.generated.resources.share
 
 private const val PAIR_CODE_LENGTH = 6
 
@@ -157,6 +169,34 @@ fun DevicesSettingsScreen(
 
     menuFor?.let { device ->
         SettingSheet(title = device.name, onDismiss = { menuFor = null }) { colors ->
+            // Live from the link, not the card that opened the sheet: the switch shows its own flip.
+            val live = link.devices.firstOrNull { it.id == device.id }
+            val sharing = live?.sharing == true
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(rounded(12.dp))
+                    .toggleable(value = sharing, role = Role.Switch) { viewModel.setSharing(device.id, it) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(Res.string.devices_share), style = typo().labelMedium, color = colors.content)
+                    Spacer(Modifier.height(2.dp))
+                    Text(stringResource(Res.string.devices_share_hint), style = typo().bodySmall, color = colors.subtitle)
+                    // Nothing moves until both said yes, and the switch alone can't show the other half.
+                    if (sharing && live?.sharedBack == false) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(Res.string.devices_share_off_there, device.name),
+                            style = typo().bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(checked = sharing, onCheckedChange = null)
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -170,6 +210,28 @@ fun DevicesSettingsScreen(
                 Spacer(Modifier.height(2.dp))
                 Text(stringResource(Res.string.devices_unlink_hint, device.name), style = typo().bodySmall, color = colors.subtitle)
             }
+        }
+    }
+}
+
+/**
+ * Asked once per linked device that can share, wherever the app is: share listening history and
+ * recent searches with it? Any answer, closing the sheet included, is kept; Devices changes it.
+ */
+@Composable
+fun SharePrompt(repository: DeviceLinkRepository = koinInject()) {
+    val device = repository.sharePrompt.collectAsStateWithLifecycle().value ?: return
+    SettingSheet(
+        title = stringResource(Res.string.devices_share_title, device.name),
+        onDismiss = { repository.setSharing(device.id, false) },
+    ) { colors ->
+        Text(stringResource(Res.string.devices_share_message, device.name), style = typo().bodySmall, color = colors.subtitle)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { repository.setSharing(device.id, true) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text(stringResource(Res.string.share))
+        }
+        TextButton(onClick = { repository.setSharing(device.id, false) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.devices_share_not_now))
         }
     }
 }

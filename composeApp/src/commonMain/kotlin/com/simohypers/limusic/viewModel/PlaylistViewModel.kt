@@ -2,6 +2,8 @@
 
 package com.simohypers.limusic.viewModel
 
+import com.simohypers.limusic.data.spotify.SpotifyImport
+import org.koin.core.component.get
 import androidx.lifecycle.viewModelScope
 import com.simohypers.limusic.common.Config
 import com.simohypers.limusic.domain.data.entities.DownloadState.STATE_DOWNLOADED
@@ -31,6 +33,7 @@ import com.simohypers.limusic.domain.utils.toListVideoId
 import com.simohypers.limusic.domain.utils.toPlaylistEntity
 import com.simohypers.limusic.domain.utils.toSongEntity
 import com.simohypers.limusic.domain.utils.toTrack
+import com.simohypers.limusic.expect.ui.persistPickedImage
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.viewModel.PlaylistUIState.Error
 import com.simohypers.limusic.viewModel.PlaylistUIState.Loading
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.singleOrNull
@@ -65,6 +69,8 @@ import limusic.composeapp.generated.resources.collab_disabled
 import limusic.composeapp.generated.resources.collab_left_unlisted
 import limusic.composeapp.generated.resources.collab_refused
 import limusic.composeapp.generated.resources.collab_remove_own_only
+import limusic.composeapp.generated.resources.cover_saved_on_phone_not_sent
+import limusic.composeapp.generated.resources.cover_saved_on_phone_refused
 import limusic.composeapp.generated.resources.download_nothing_missing
 import limusic.composeapp.generated.resources.downloading
 import limusic.composeapp.generated.resources.downloading_n_songs
@@ -739,9 +745,21 @@ class PlaylistViewModel(
         viewModelScope.launch {
             playlistRepository.updatePlaylistDownloadState(entity.id, STATE_NOT_DOWNLOADED)
             _playlistEntity.update { it?.copy(downloadState = STATE_NOT_DOWNLOADED) }
+            dataStoreManager.putString(keepUpdatedKey(entity.id), "")
             downloadUtils.releaseDownloads(entity.tracks.orEmpty())
             makeToast(getString(Res.string.removed_download))
         }
+    }
+
+    fun keepUpdated(id: String): Flow<Boolean> = dataStoreManager.getString(keepUpdatedKey(id)).map { it == DataStoreManager.TRUE }
+
+    val keepLibraryDownloaded: Flow<Boolean> = dataStoreManager.keepLibraryDownloaded.map { it == DataStoreManager.TRUE }
+
+    fun setKeepUpdated(
+        id: String,
+        on: Boolean,
+    ) {
+        viewModelScope.launch { dataStoreManager.putString(keepUpdatedKey(id), if (on) DataStoreManager.TRUE else "") }
     }
 
     /**
@@ -773,12 +791,27 @@ class PlaylistViewModel(
     ) {
         val id = uiState.value.data?.id ?: return
         viewModelScope.launch {
-            playlistRepository.editYourYouTubePlaylist(id, title, description, privacy, cover).collect {
+            // Named after the content, as a phone playlist's cover is: Coil caches by url.
+            val coverUri = cover?.let { persistPickedImage(it, "cover_${it.contentHashCode().toUInt()}.jpg") }
+            if (cover != null && coverUri == null) {
+                makeToast(getString(Res.string.error))
+                onResult(false)
+                return@launch
+            }
+            playlistRepository.editYourYouTubePlaylist(id, title, description, privacy, coverUri).collect {
                 when (it) {
                     is Resource.Success -> {
                         mutationRevision++
                         getData(id)
-                        makeToast(getString(Res.string.playlist_saved))
+                        makeToast(
+                            getString(
+                                when (it.data) {
+                                    PlaylistRepository.COVER_REFUSED -> Res.string.cover_saved_on_phone_refused
+                                    PlaylistRepository.COVER_NOT_SENT -> Res.string.cover_saved_on_phone_not_sent
+                                    else -> Res.string.playlist_saved
+                                },
+                            ),
+                        )
                         onResult(true)
                     }
 
@@ -907,6 +940,8 @@ class PlaylistViewModel(
             playlistRepository.deleteYourYouTubePlaylist(id).collect {
                 when (it) {
                     is Resource.Success -> {
+                        // Nothing left to update from Spotify.
+                        get<SpotifyImport>().forgetSource(id)
                         makeToast(getString(Res.string.playlist_deleted))
                         onDeleted()
                     }

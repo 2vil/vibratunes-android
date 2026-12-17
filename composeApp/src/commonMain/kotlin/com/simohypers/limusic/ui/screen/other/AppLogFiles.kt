@@ -277,6 +277,7 @@ private suspend fun settingsSummary(): String? =
             "Last.fm ${if (s.lastfmSessionKey.first().isNotBlank()) "on" else "off"}",
             "player style ${s.nowPlayingStyle.first().replace("SPOTIFY", "Classic")}",
             "open player on play ${if (s.openPlayerOnPlay.first()) "on" else "off"}",
+            "pause at zero volume ${if (s.pauseAtZeroVolume.first()) "on" else "off"}",
         ).joinToString(", ")
     }.getOrNull()
 
@@ -346,4 +347,4 @@ internal fun bugFormUrl(): String {
     return "$NEW_ISSUE?template=bug_report.yml&version=${enc(VersionManager.getVersionName())}&phone=${enc(deviceSummary())}"
 }
 
-internal const val FEATURE_FORM_URL = "$NEW_ISSUE?template=feature_request.yml"
+internal const val FEATURE_FORM_URL = "https://github.com/SimoHypers/limusic-android/discussions/new?category=ideas"

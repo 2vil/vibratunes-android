@@ -221,7 +221,6 @@ import limusic.composeapp.generated.resources.backup_frequency
 import limusic.composeapp.generated.resources.balance_media_loudness
 import limusic.composeapp.generated.resources.cancel
 import limusic.composeapp.generated.resources.change
-import limusic.composeapp.generated.resources.change_language_warning
 import limusic.composeapp.generated.resources.clear
 import limusic.composeapp.generated.resources.clear_canvas_cache
 import limusic.composeapp.generated.resources.clear_downloaded_cache
@@ -358,6 +357,8 @@ import limusic.composeapp.generated.resources.settings_integrations_hint
 import limusic.composeapp.generated.resources.settings_lyrics_hint
 import limusic.composeapp.generated.resources.settings_playback_hint
 import limusic.composeapp.generated.resources.skip_no_music_part
+import limusic.composeapp.generated.resources.pause_at_zero_volume
+import limusic.composeapp.generated.resources.pause_at_zero_volume_hint
 import limusic.composeapp.generated.resources.skip_silent
 import limusic.composeapp.generated.resources.socks
 import limusic.composeapp.generated.resources.spotify_canvas_cache
@@ -380,7 +381,6 @@ import limusic.composeapp.generated.resources.sticky_shuffle
 import limusic.composeapp.generated.resources.sticky_shuffle_hint
 import limusic.composeapp.generated.resources.shuffle_whole_queue
 import limusic.composeapp.generated.resources.shuffle_whole_queue_hint
-import limusic.composeapp.generated.resources.warning
 import limusic.composeapp.generated.resources.weekly
 import limusic.composeapp.generated.resources.youtube_account
 
@@ -500,6 +500,7 @@ fun SettingScreen(
     val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsStateWithLifecycle()
     val amAnimatedArtwork by viewModel.amAnimatedArtwork.collectAsStateWithLifecycle()
     val openPlayerOnPlay by sharedViewModel.getOpenPlayerOnPlay().collectAsStateWithLifecycle(false)
+    val pauseAtZeroVolume by sharedViewModel.getPauseAtZeroVolume().collectAsStateWithLifecycle(true)
     val coverLyricRomanized by sharedViewModel.getCoverLyricRomanized().collectAsStateWithLifecycle(false)
     val flatProgressBar by sharedViewModel.flatProgressBar.collectAsStateWithLifecycle()
     val playerCache by viewModel.cacheSize.collectAsStateWithLifecycle()
@@ -671,19 +672,8 @@ fun SettingScreen(
                                             confirm =
                                                 runBlocking { getString(Res.string.change) } to { state ->
                                                     val code = SUPPORTED_LANGUAGE.getCodeFromLanguage(state.selectOne?.getSelected() ?: "English")
-                                                    viewModel.setBasicAlertData(
-                                                        SettingBasicAlertState(
-                                                            title = runBlocking { getString(Res.string.warning) },
-                                                            message = runBlocking { getString(Res.string.change_language_warning) },
-                                                            confirm =
-                                                                runBlocking { getString(Res.string.change) } to {
-                                                                    sharedViewModel.activityRecreate()
-                                                                    viewModel.setBasicAlertData(null)
-                                                                    viewModel.changeLanguage(code)
-                                                                },
-                                                            dismiss = runBlocking { getString(Res.string.cancel) },
-                                                        ),
-                                                    )
+                                                    sharedViewModel.activityRecreate()
+                                                    viewModel.changeLanguage(code)
                                                 },
                                             dismiss = runBlocking { getString(Res.string.cancel) },
                                         ),
@@ -1126,6 +1116,12 @@ fun SettingScreen(
                                     title = stringResource(Res.string.skip_silent),
                                     subtitle = stringResource(Res.string.skip_no_music_part),
                                     switch = (skipSilent to { viewModel.setSkipSilent(it) }),
+                                )
+                                SettingItem(
+                                    title = stringResource(Res.string.pause_at_zero_volume),
+                                    subtitle = stringResource(Res.string.pause_at_zero_volume_hint),
+                                    smallSubtitle = true,
+                                    switch = (pauseAtZeroVolume to { sharedViewModel.setPauseAtZeroVolume(it) }),
                                 )
                                 val equalizerTypeLabels =
                                     listOf(

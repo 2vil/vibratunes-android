@@ -25,8 +25,10 @@ enum class ThemePreset(
 ) {
     DEFAULT("Default"),
     CATPPUCCIN("Catppuccin", CatppuccinLight, CatppuccinDark, body = AppFont.MONTSERRAT, heading = AppFont.MONTSERRAT, radius = 5.6f),
+    TOKYO_NIGHT("Tokyo Night", TokyoNightLight, TokyoNightDark),
     CAFFEINE("Caffeine", CaffeineLight, CaffeineDark, body = AppFont.SYSTEM, heading = AppFont.SYSTEM, radius = 8f),
     NEON("Neon", NeonLight, NeonDark, body = AppFont.OUTFIT, heading = AppFont.OUTFIT, radius = 8f),
+    BREEZE("Breeze", BreezeLight, BreezeDark, body = AppFont.DM_SANS, heading = AppFont.DM_SANS, radius = 8f),
     AMOLED("AMOLED", AmoledDark, AmoledDark, alwaysDark = true),
     MATERIAL_YOU("Material You", body = AppFont.GOOGLE_SANS, heading = AppFont.GOOGLE_SANS, radius = 12f),
 }

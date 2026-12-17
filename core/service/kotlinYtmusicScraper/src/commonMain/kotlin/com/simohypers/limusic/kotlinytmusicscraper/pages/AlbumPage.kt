@@ -20,7 +20,8 @@ data class AlbumPage(
     val description: String?,
     val thumbnails: Thumbnails?,
     val duration: String?,
-    val otherVersion: List<AlbumItem>,
+    /** The album shelves under the tracks: YouTube's heading (its language) and the albums. */
+    val shelves: List<Pair<String?, List<AlbumItem>>>,
     /** Saved to the signed-in account's library; null when the page did not say. */
     val inLibrary: Boolean? = null,
     /** The header's first subtitle run: "Album", "Single", "EP", in YouTube's language. */
@@ -51,7 +52,7 @@ data class AlbumPage(
                                 name = it.text,
                             )
                         }?.let { listOf(it) } ?: emptyList(),
-                year = null,
+                year = renderer.subtitle?.runs?.lastOrNull { it.text.length == 4 && it.text.all(Char::isDigit) }?.text?.toIntOrNull(),
                 isSingle = false,
                 thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: "",
                 explicit =

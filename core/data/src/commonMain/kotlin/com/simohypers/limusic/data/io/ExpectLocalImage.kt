@@ -8,3 +8,6 @@ package com.simohypers.limusic.data.io
  * picked file can be gone, unreadable, or on a revoked permission by the time it is read.
  */
 expect suspend fun readLocalImageBytes(uri: String): ByteArray?
+
+/** False only for a `file:` uri whose file is gone; anything else (a web url) is taken as there. */
+expect fun localImageExists(uri: String): Boolean

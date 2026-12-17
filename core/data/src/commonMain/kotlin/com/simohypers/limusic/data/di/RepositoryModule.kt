@@ -1,5 +1,6 @@
 package com.simohypers.limusic.data.di
 
+import com.simohypers.limusic.data.spotify.SpotifyImport
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.common.Config.SERVICE_SCOPE
 import com.simohypers.limusic.data.io.fileDir
@@ -82,6 +83,8 @@ val repositoryModule =
             HomeRepositoryImpl(get(), get())
         }
 
+        single { SpotifyImport(get(), get(), get()) }
+
         single<ImportRepository>(createdAtStart = true) {
             ImportRepositoryImpl(get())
         }
@@ -103,7 +106,7 @@ val repositoryModule =
         }
 
         single<SearchRepository>(createdAtStart = true) {
-            SearchRepositoryImpl(get(), get())
+            SearchRepositoryImpl(get(), get(), get())
         }
 
         single<SongRepository>(createdAtStart = true) {

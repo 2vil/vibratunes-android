@@ -77,6 +77,8 @@ data class PlaylistPage(
                             ?.watchEndpoint,
                     thumbnails = renderer.thumbnail.musicThumbnailRenderer.thumbnail,
                     musicVideoType = renderer.musicVideoType,
+                    // The row's handle in the playlist, what a removal or a move names.
+                    setVideoId = renderer.playlistItemData?.playlistSetVideoId,
                 )
             }
         }

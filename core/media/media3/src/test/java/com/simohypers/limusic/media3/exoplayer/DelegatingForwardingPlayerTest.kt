@@ -2,6 +2,7 @@ package com.simohypers.limusic.media3.exoplayer
 
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -20,6 +21,7 @@ class DelegatingForwardingPlayerTest {
                 when (method.name) {
                     "getPlaybackState" -> state
                     "getPlayWhenReady" -> playWhenReady
+                    "getCurrentTracks" -> Tracks.EMPTY
                     "isPlaying" -> playWhenReady && state == Player.STATE_READY
                     "addListener" -> listeners.add(args[0] as Player.Listener).let { null }
                     "removeListener" -> listeners.remove(args[0] as Player.Listener).let { null }
@@ -35,6 +37,7 @@ class DelegatingForwardingPlayerTest {
         var state = Player.STATE_IDLE
         var playWhenReady = false
         var isPlaying = false
+        var tracks: Tracks? = null
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             state = playbackState
@@ -46,6 +49,10 @@ class DelegatingForwardingPlayerTest {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             this.isPlaying = isPlaying
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            this.tracks = tracks
         }
     }
 
@@ -63,6 +70,8 @@ class DelegatingForwardingPlayerTest {
         assertEquals(Player.STATE_READY, session.state)
         assertEquals(true, session.playWhenReady)
         assertEquals(true, session.isPlaying)
+        // Replayed, or a listener keeps the old song's audio-only tracks: "this video has no picture".
+        assertEquals(Tracks.EMPTY, session.tracks)
         assertEquals(1, precached.listeners.size)
         assertEquals(0, ended.listeners.size)
     }

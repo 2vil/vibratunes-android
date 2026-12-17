@@ -1,5 +1,6 @@
 package com.simohypers.limusic.lyrics.romanization
 
+import com.atilika.kuromoji.ipadic.Token
 import com.atilika.kuromoji.ipadic.Tokenizer
 import net.sourceforge.pinyin4j.PinyinHelper
 import net.sourceforge.pinyin4j.format.HanyuPinyinCaseType
@@ -61,20 +62,58 @@ internal actual object PlatformRomanizer {
 
     actual fun japanese(line: String): String? {
         val analyzer = tokenizerOrNull() ?: return null
-        return runCatching {
+        return runCatching { japaneseReading(analyzer.tokenize(line)) }.getOrNull()
+    }
+
+    /**
+     * Desktop's word rule (romanize.rs `morphs`): one word per dictionary word, an inflection kept
+     * on its stem ("yokatta", "aishiteru"), particles and the copula on their own ("yume nara ba"),
+     * and は/へ/を read as said.
+     */
+    internal fun japaneseReading(tokens: List<Token>): String {
+        // "*" is kuromoji's unknown field. A word outside the dictionary (Latin, a name) reads as written.
+        fun Token.field(value: String?) = value?.takeIf { it != "*" }.orEmpty()
+        val readings = tokens.map { it.field(it.reading).ifEmpty { it.surface } }.toMutableList()
+
+        // IPADIC reads a number and its counter apart: 一人 "ichi nin". Lyrics never say it that way.
+        for (i in 1 until tokens.size) {
+            if (tokens[i].surface != "人" || tokens[i - 1].partOfSpeechLevel2 != "数") continue
+            readings[i - 1] = when (tokens[i - 1].surface) {
+                "一" -> "ヒトリ"
+                "二" -> "フタリ"
+                else -> continue
+            }
+            readings[i] = ""
+        }
+
+        val words = mutableListOf<StringBuilder>()
+        var prevCopula = false
+        tokens.forEachIndexed { i, token ->
+            val pos = token.partOfSpeechLevel1
+            val sub = token.partOfSpeechLevel2
+            val base = token.field(token.baseForm)
             val reading =
-                buildString {
-                    analyzer.tokenize(line).forEach { token ->
-                        // getReading() is katakana, and "*" is kuromoji's way of saying it does not
-                        // know the word — Latin text, numbers, or a name outside the dictionary.
-                        // Falling back to the surface form keeps those readable instead of printing
-                        // an asterisk into the lyrics.
-                        val katakana = token.reading
-                        if (katakana.isNullOrEmpty() || katakana == "*") append(token.surface) else append(katakana)
-                    }
+                when {
+                    readings[i].isBlank() -> return@forEachIndexed
+                    pos == "助詞" && token.surface == "は" -> "ワ"
+                    pos == "助詞" && token.surface == "へ" -> "エ"
+                    pos == "助詞" && token.surface == "を" -> "オ"
+                    else -> readings[i]
                 }
-            KanaRomanizer.romanize(reading)
-        }.getOrNull()
+            val copula = pos == "助動詞" && base in setOf("だ", "です")
+            val glue =
+                (pos == "助動詞" && (!copula || prevCopula)) ||
+                    (sub == "接続助詞" && token.surface in setOf("て", "で")) ||
+                    (sub == "非自立" && base in setOf("てる", "でる", "とく", "ちゃう", "じゃう")) ||
+                    sub == "接尾" ||
+                    // Desktop splits punctuation off before tokenizing; here it arrives as a token,
+                    // and half-width "?" isn't tagged 記号, so look at the characters. Openers stay off.
+                    (token.surface.none { it.isLetterOrDigit() } && token.surface.none { it in "「『（(【[" })
+            prevCopula = copula
+            if (glue && words.isNotEmpty()) words.last().append(reading) else words += StringBuilder(reading)
+        }
+        // Romanized per word, not per token, so a trailing っ still doubles the next consonant.
+        return words.joinToString(" ") { KanaRomanizer.romanize(it.toString()) }
     }
 
     actual fun chinese(line: String): String? =

@@ -75,6 +75,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -189,6 +190,9 @@ import limusic.composeapp.generated.resources.comments
 import limusic.composeapp.generated.resources.liked_songs_count
 import limusic.composeapp.generated.resources.download_missing
 import limusic.composeapp.generated.resources.download_missing_rereads
+import limusic.composeapp.generated.resources.keep_updated
+import limusic.composeapp.generated.resources.keep_updated_by_library
+import limusic.composeapp.generated.resources.keep_updated_description
 import limusic.composeapp.generated.resources.download_progress_text
 import limusic.composeapp.generated.resources.download_refused
 import limusic.composeapp.generated.resources.failed_downloads
@@ -2051,7 +2055,8 @@ fun ArtistBottomSheet(
 /**
  * A downloaded playlist or album, from its download button: how far it got, Download missing, the
  * songs YouTube refused (opened in place) and Remove download, which takes a second tap: a big
- * playlist is a lookup per song to fetch again.
+ * playlist is a lookup per song to fetch again. [keepUpdated] null hides the Keep updated switch
+ * (albums and phone playlists don't change on YouTube); [keepUpdatedByLibrary] shows it on and locked.
  */
 @Composable
 fun CollectionDownloadSheet(
@@ -2062,6 +2067,9 @@ fun CollectionDownloadSheet(
     onDownloadMissing: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    keepUpdated: Boolean? = null,
+    keepUpdatedByLibrary: Boolean = false,
+    onKeepUpdated: (Boolean) -> Unit = {},
 ) {
     MenuSheet(onDismiss) { run ->
         val colors = rememberSurfaceDarkColors()
@@ -2084,6 +2092,16 @@ fun CollectionDownloadSheet(
                     text = Res.string.download_missing,
                     subtitle = if (rereadsList) stringResource(Res.string.download_missing_rereads) else null,
                 ) { run(onDownloadMissing) }
+            }
+            if (keepUpdated != null) {
+                val on = keepUpdated || keepUpdatedByLibrary
+                ActionButton(
+                    icon = LimusicIcons.Sync,
+                    text = Res.string.keep_updated,
+                    enable = !keepUpdatedByLibrary,
+                    subtitle = stringResource(if (keepUpdatedByLibrary) Res.string.keep_updated_by_library else Res.string.keep_updated_description),
+                    trailing = { Switch(checked = on, onCheckedChange = null, enabled = !keepUpdatedByLibrary) },
+                ) { onKeepUpdated(!keepUpdated) }
             }
             if (download.refusedSongs.isNotEmpty()) {
                 var open by remember { mutableStateOf(false) }
@@ -2125,7 +2143,7 @@ fun CollectionDownloadSheet(
 /** The ⋮ menus' frame: the card on the menu colour, a handle, then the rows. [content]'s run does an action, then closes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MenuSheet(
+internal fun MenuSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.(run: (() -> Unit) -> Unit) -> Unit,
 ) {

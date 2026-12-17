@@ -1,8 +1,5 @@
 package com.simohypers.limusic.media3.service.mediasourcefactory
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -13,6 +10,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.simohypers.limusic.common.AudioFiles
+import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.common.DownloadTwins
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
 import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
@@ -23,6 +21,7 @@ import com.simohypers.limusic.media3.extension.isFullyCached
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.ConcurrentHashMap
 
 @UnstableApi
 internal class MergingMediaSourceFactory(
@@ -30,7 +29,6 @@ internal class MergingMediaSourceFactory(
     // HLS over plain HTTP, for live broadcasts only — see LiveStreamPlayback.kt.
     private val liveStreamMediaSourceFactory: MediaSource.Factory,
     private val dataStoreManager: DataStoreManager,
-    private val context: Context,
     private val downloadCache: Cache,
 ) : MediaSource.Factory {
     override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider): MediaSource.Factory {
@@ -82,17 +80,25 @@ internal class MergingMediaSourceFactory(
 //        val default = defaultMediaSourceFactory.createMediaSource(mediaItem.buildUpon().setMediaId("AUDIO-${mediaItem.mediaId}").build())
     }
 
-    // A track downloaded while video playback was off holds its audio only. Offline, its video
-    // half can be neither read nor fetched, and one failing half fails the whole merged source.
+    // A download holds the audio only, and one failing half fails the whole merged source, so its
+    // video is streamed only on a network Android has checked, and not again on one it failed on.
     private fun isVideoUnreachable(mediaId: String): Boolean =
-        DownloadTwins.saved(mediaId).let { downloadCache.isFullyCached(it, 0L) || it in AudioFiles.files.value } &&
-            !downloadCache.isFullyCached("${MERGING_DATA_TYPE.VIDEO}$mediaId", 0L) &&
-            !isOnline()
+        downloadCache.hasAudioOf(mediaId) && (!Connectivity.state.value.validated || mediaId in DroppedVideos)
+}
 
-    private fun isOnline(): Boolean {
-        val connectivityManager = context.getSystemService(ConnectivityManager::class.java) ?: return true
-        return connectivityManager
-            .getNetworkCapabilities(connectivityManager.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+/** Whether [videoId]'s audio is downloaded, as a file or in the download cache (a twin's copy counts). */
+internal fun Cache.hasAudioOf(videoId: String): Boolean = DownloadTwins.saved(videoId).let { isFullyCached(it, 0L) || it in AudioFiles.files.value }
+
+/**
+ * Downloaded tracks whose video could not be had, with the network it failed on: they play their
+ * audio alone until Android reports a new working network.
+ */
+internal object DroppedVideos {
+    private val failedOn = ConcurrentHashMap<String, Int>()
+
+    fun drop(videoId: String) {
+        failedOn[videoId] = Connectivity.state.value.generation
     }
+
+    operator fun contains(videoId: String) = failedOn[videoId] == Connectivity.state.value.generation
 }

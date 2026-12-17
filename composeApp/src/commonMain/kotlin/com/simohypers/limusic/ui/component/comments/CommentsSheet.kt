@@ -260,11 +260,21 @@ private fun Header(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 10.dp).heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(Res.string.comments), style = typo().titleMedium, fontWeight = FontWeight.SemiBold, color = colors.content)
-        ui.header?.countText?.let {
-            Text(it, style = typo().titleMedium, color = colors.subtitle, modifier = Modifier.padding(start = 8.dp))
+        // Weighted so the switch is measured first: at large font sizes the title gives way, not "Newest".
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.comments),
+                style = typo().titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ui.header?.countText?.let {
+                Text(it, style = typo().titleMedium, color = colors.subtitle, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = 8.dp))
+            }
         }
-        Spacer(Modifier.weight(1f))
         val sorts = ui.header?.sorts.orEmpty()
         if (sorts.size == 2) {
             Row(Modifier.clip(CircleShape).background(colors.content.copy(alpha = .07f)).padding(3.dp)) {
@@ -286,6 +296,8 @@ private fun Header(
                             style = typo().labelLarge,
                             fontWeight = if (sort.selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = fg,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }

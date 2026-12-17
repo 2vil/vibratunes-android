@@ -131,6 +131,7 @@ import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.Comment
 import com.simohypers.limusic.ui.icon.SkipNext
 import com.simohypers.limusic.ui.icon.SkipPrevious
+import com.simohypers.limusic.ui.screen.player.artworkPageKey
 import com.simohypers.limusic.ui.screen.player.content.immersive.AudioOutputSheetHost
 import com.simohypers.limusic.ui.screen.player.content.immersive.PreBlurredCover
 import com.simohypers.limusic.ui.screen.player.content.expressive.WavySeekBar
@@ -418,7 +419,7 @@ private fun CoverPager(
         // At least the gutter, so a neighbour never peeks in at rest.
         pageSpacing = gutter,
         userScrollEnabled = !isRepeatOne && state.artworkQueue.isNotEmpty(),
-        key = { index -> "artwork_${state.artworkQueue.getOrNull(index)?.videoId.orEmpty()}_$index" },
+        key = { index -> artworkPageKey("artwork", state.artworkQueue, index) },
     ) { page ->
         if (page == state.currentOrderIndex) {
             CurrentArtwork(state, actions)

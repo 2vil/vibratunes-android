@@ -154,7 +154,8 @@ class MainActivity : AppCompatActivity() {
         // Check if the migration has already been done or not
         if (getString(FIRST_TIME_MIGRATION) != STATUS_DONE) {
             Logger.d("Locale Key", "onCreate: ${Locale.getDefault().toLanguageTag()}")
-            // Match by primary language, not the exact tag: a fr-CD phone must land on fr-FR.
+            // Match by primary language, not the exact tag: a fr-CD phone must land on fr-FR,
+            // an es-MX or pt-BR phone gets es-ES or pt-PT, not English.
             val systemLanguage =
                 SUPPORTED_LANGUAGE.codes.firstOrNull {
                     it.substringBefore('-') == Locale.getDefault().language
@@ -191,12 +192,17 @@ class MainActivity : AppCompatActivity() {
             )
             putString(SELECTED_LANGUAGE, AppCompatDelegate.getApplicationLocales().toLanguageTags())
         }
-        // A language the app no longer ships falls back to English, the UI and YouTube's hl alike:
-        // installs from before the translations were dropped would otherwise get English strings
-        // around YouTube shelf titles and dates in the old language.
-        if (getString(SELECTED_LANGUAGE) !in SUPPORTED_LANGUAGE.codes) {
-            putString(SELECTED_LANGUAGE, SUPPORTED_LANGUAGE.codes.first())
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(SUPPORTED_LANGUAGE.codes.first()))
+        // A tag outside the list maps to its language's entry (Android's per-app language screen
+        // stores plain "es"), and a language the app doesn't ship falls back to English, the UI and
+        // YouTube's hl alike.
+        val stored = getString(SELECTED_LANGUAGE)
+        if (stored !in SUPPORTED_LANGUAGE.codes) {
+            val code =
+                SUPPORTED_LANGUAGE.codes.firstOrNull {
+                    it.substringBefore('-') == stored?.substringBefore('-')
+                } ?: SUPPORTED_LANGUAGE.codes.first()
+            putString(SELECTED_LANGUAGE, code)
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
         }
 
         enableEdgeToEdge(

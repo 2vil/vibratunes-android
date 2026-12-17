@@ -32,7 +32,8 @@ import kotlin.time.Clock
  * downloaded collections, and their songs queue. Signed in the lists come from the account, signed
  * out from the phone. Browses go one at a time, a second apart: a library is dozens of requests from
  * the listener's IP, and the songs' own stream lookups come on top. A bot check or rate limit
- * anywhere (PlaybackRefusals.blocked) ends the pass.
+ * anywhere (PlaybackRefusals.blocked) ends the pass. With the switch off, only the downloaded
+ * playlists picked for Keep updated ([keepUpdatedKey]) are read.
  */
 internal class LibraryDownloader : KoinComponent {
     private val dataStoreManager: DataStoreManager by inject()
@@ -42,16 +43,25 @@ internal class LibraryDownloader : KoinComponent {
     private val songRepository: SongRepository by inject()
     private val downloadHandler: DownloadHandler by inject()
 
-    /** At most once a day while the switch is on, unless [force]d (the switch was just turned on). */
+    /** At most once a day while the switch is on or a playlist is picked, unless [force]d (the switch was just turned on). */
     suspend fun runIfDue(force: Boolean = false) {
-        if (dataStoreManager.keepLibraryDownloaded.first() != DataStoreManager.TRUE) return
         val last = dataStoreManager.getString(LAST_RUN).first()?.toLongOrNull() ?: 0L
         val now = Clock.System.now().toEpochMilliseconds()
         if (!force && now - last < DAY_MS) return
-        // Recorded only when every list was read, so a run cut short tries again next launch.
+        val whole = dataStoreManager.keepLibraryDownloaded.first() == DataStoreManager.TRUE
+        val picked = if (whole) emptyList() else downloadedPlaylistIds().filter { dataStoreManager.getString(keepUpdatedKey(it)).first() == DataStoreManager.TRUE }
+        if (!whole && picked.isEmpty()) return
+        // Recorded only when every library list was read, so a run cut short tries again next launch.
+        // Picked playlists alone always count, as the ones outside the library do below.
         val complete =
             try {
-                run()
+                if (whole) {
+                    run()
+                } else {
+                    picked.forEach { keepPlaylist(it, onlyIfKept = true) }
+                    // A bot check cut it short: try again next launch, not tomorrow.
+                    PlaybackRefusals.blocked.value == null
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -91,14 +101,7 @@ internal class LibraryDownloader : KoinComponent {
         // Downloaded playlists outside the library: songs added to them come down too.
         // ponytail: these don't count toward a complete pass, so one deleted on YouTube can't rerun the
         // whole library every launch; a network blip skips them for a day.
-        playlistRepository
-            .getAllDownloadedPlaylist()
-            .first()
-            .filterIsInstance<PlaylistEntity>()
-            .map { it.id.removePrefix("VL") }
-            .filter { it !in kept && !it.isRadioPlaylistId() }
-            .distinct()
-            .forEach { keepPlaylist(it) }
+        downloadedPlaylistIds().filter { it !in kept }.forEach { keepPlaylist(it, onlyIfKept = true) }
         localPlaylistRepository.getAllLocalPlaylists().first().forEach { playlist ->
             if (playlist.downloadState != STATE_DOWNLOADED) localPlaylistRepository.updateLocalPlaylistDownloadState(STATE_DOWNLOADED, playlist.id)
             downloadHandler.downloadTracks(localPlaylistRepository.getFullPlaylistTracks(playlist.id))
@@ -107,8 +110,23 @@ internal class LibraryDownloader : KoinComponent {
         return ok
     }
 
-    /** Reads the playlist to its last page, stores that list on its row and queues the songs. */
-    private suspend fun keepPlaylist(id: String): Boolean {
+    private suspend fun downloadedPlaylistIds() =
+        playlistRepository
+            .getAllDownloadedPlaylist()
+            .first()
+            .filterIsInstance<PlaylistEntity>()
+            .map { it.id.removePrefix("VL") }
+            .filter { !it.isRadioPlaylistId() }
+            .distinct()
+
+    /**
+     * Reads the playlist to its last page, stores that list on its row and queues the songs.
+     * [onlyIfKept]: a refresh of an already downloaded playlist, dropped if its download was removed meanwhile.
+     */
+    private suspend fun keepPlaylist(
+        id: String,
+        onlyIfKept: Boolean = false,
+    ): Boolean {
         delay(GAP_MS)
         if (PlaybackRefusals.blocked.value != null) return false
         val (browse, firstToken) = playlistRepository.getPlaylistData(id, getString(Res.string.view_count)).firstOrNull()?.data ?: return false
@@ -125,6 +143,7 @@ internal class LibraryDownloader : KoinComponent {
             token = next
         }
         val existing = playlistRepository.getPlaylist(browse.id).first()
+        if (onlyIfKept && existing?.downloadState != STATE_DOWNLOADED) return true
         playlistRepository.insertAndReplacePlaylist(
             (existing ?: browse.toPlaylistEntity()).copy(tracks = tracks.toListVideoId(), trackCount = tracks.size),
         )
@@ -161,3 +180,6 @@ internal class LibraryDownloader : KoinComponent {
         const val MAX_PAGES = 50
     }
 }
+
+/** A downloaded YouTube playlist the daily pass rereads even with Keep library downloaded off. */
+internal fun keepUpdatedKey(playlistId: String) = "keep_updated_${playlistId.removePrefix("VL")}"

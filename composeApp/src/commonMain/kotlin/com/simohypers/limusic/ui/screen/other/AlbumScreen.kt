@@ -282,16 +282,16 @@ fun AlbumScreen(
                             }
                         }
                     }
-                    item(contentType = "other_version") {
-                        AnimatedVisibility(uiState.otherVersion.isNotEmpty()) {
+                    items(uiState.shelves, contentType = { "other_version" }) { (title, albums) ->
+                        AnimatedVisibility(albums.isNotEmpty()) {
                             Column {
                                 Spacer(Modifier.height(16.dp))
-                                LibrarySectionHeader(icon = null, title = stringResource(Res.string.other_version))
+                                LibrarySectionHeader(icon = null, title = title ?: stringResource(Res.string.other_version))
                                 LazyRow(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 12.dp),
                                 ) {
-                                    items(uiState.otherVersion) { album ->
+                                    items(albums) { album ->
                                         HomeItemContentPlaylist(
                                             onClick = {
                                                 navController.navigate(

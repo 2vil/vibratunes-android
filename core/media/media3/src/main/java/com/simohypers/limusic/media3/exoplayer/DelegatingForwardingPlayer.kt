@@ -406,6 +406,9 @@ internal class DelegatingForwardingPlayer(
             listener.onPlaybackStateChanged(playbackState)
             listener.onPlayWhenReadyChanged(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             listener.onIsPlayingChanged(isPlaying)
+            // And its tracks: a listener left with the old player's would read a song's audio-only
+            // tracks as the incoming video having no picture.
+            listener.onTracksChanged(currentTracks)
         }
 
         // 6. Re-attach video surface to the new delegate

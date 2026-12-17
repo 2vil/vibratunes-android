@@ -284,7 +284,7 @@ fun DownloadsHeader(
         DownloadsRow(
             icon = LimusicIcons.LibraryMusic,
             title = stringResource(Res.string.keep_library_downloaded),
-            subtitle = stringResource(if (checkingLibrary) Res.string.checking_library else Res.string.keep_library_downloaded_description),
+            subtitle = stringResource(if (checkingLibrary && keepLibrary) Res.string.checking_library else Res.string.keep_library_downloaded_description),
             subtitleLines = 2,
             trailing = { Switch(checked = keepLibrary, onCheckedChange = onKeepLibrary) },
         )

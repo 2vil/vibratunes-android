@@ -140,8 +140,6 @@ interface MediaPlayerHandler {
     fun stopBufferedUpdate()
 
     // Settings
-    fun mayBeNormalizeVolume()
-
     fun mayBeSaveRecentSong(runBlocking: Boolean = false)
 
     fun mayBeSavePlaybackState()

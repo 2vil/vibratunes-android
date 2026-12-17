@@ -34,9 +34,26 @@ import com.simohypers.limusic.domain.data.model.browse.album.Track
  *   holds the playing track. A jump moves the player's index at once but names the new track only
  *   once it loads; in between the index points past the track still named, and the search would
  *   hand the outgoing song's LAST copy, sending the pager to a far page and back.
+ * - The row at [playerOrderIndex] counts when it [holds] the playing track as its other version:
+ *   the Song/Video switch swaps the row first and names the new version only once it loads, and
+ *   the search in between found neither and sent the pager to page 0 and back.
  * - Coerces to `0` when the track isn't found, so the pager stays on the first slot
  *   instead of throwing during a transient queue/now-playing mismatch.
  */
+/**
+ * A cover pager's page key. The row's title, not its id: the Song/Video switch swaps the id under
+ * the same title, and a new key threw the page away mid-switch (cover back to its placeholder,
+ * video view rebuilt). Another track landing on the index still gets a new page.
+ */
+internal fun artworkPageKey(
+    prefix: String,
+    queue: List<Track>,
+    index: Int,
+): String = "${prefix}_${queue.getOrNull(index)?.title.orEmpty()}_$index"
+
+/** [videoId] is this row's track, or the other version the row was just switched from. */
+internal fun Track.holds(videoId: String?): Boolean = videoId != null && (this.videoId == videoId || counterpart?.videoId == videoId)
+
 internal fun deriveOrderIndex(
     queue: List<Track>,
     nowPlayingVideoId: String?,
@@ -45,7 +62,7 @@ internal fun deriveOrderIndex(
 ): Int {
     if (queue.isEmpty()) return 0
     if (playerOrderIndex in queue.indices &&
-        (nowPlayingVideoId.isNullOrEmpty() || queue[playerOrderIndex].videoId == nowPlayingVideoId)
+        (nowPlayingVideoId.isNullOrEmpty() || queue[playerOrderIndex].holds(nowPlayingVideoId))
     ) {
         return playerOrderIndex
     }

@@ -49,6 +49,12 @@ object LyricsRomanizer {
 
         // A line of pure punctuation, or one whose script has no mapping, comes back unchanged.
         // Showing it under the original would just print the same thing twice.
-        return romanized.takeIf { it.isNotBlank() && it != line }
+        return romanized.takeIf { it.isNotBlank() && it != line }?.let(::capitalizeFirstLetter)
+    }
+
+    /** "Kaze ga fuite hirari": a lyric line starts with a capital, the way Apple writes its readings. */
+    internal fun capitalizeFirstLetter(line: String): String {
+        val first = line.indexOfFirst { it.isLetter() }
+        return if (first < 0) line else line.substring(0, first) + line.substring(first).replaceFirstChar { it.uppercase() }
     }
 }

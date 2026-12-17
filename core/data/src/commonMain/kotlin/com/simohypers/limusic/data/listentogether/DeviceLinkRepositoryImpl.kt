@@ -69,9 +69,10 @@ private data class StoredLink(
  * or playing). It closes 30 s after both stop; while it plays, the playback foreground service
  * keeps the process and the network up.
  */
-class DeviceLinkRepositoryImpl(
+internal class DeviceLinkRepositoryImpl(
     private val session: DeviceLinkSession,
     private val bridge: DeviceLinkBridge,
+    private val sync: LinkSync,
     private val dataStore: DataStoreManager,
     handler: MediaPlayerHandler,
     private val scope: CoroutineScope,
@@ -93,9 +94,26 @@ class DeviceLinkRepositoryImpl(
             session.state,
             handler.controlState.map { it.isPlaying }.distinctUntilChanged(),
             bridge.handingOver,
-        ) { s, state, playingHere, handingOver ->
-            state.toDomain(paired = s != null).let { it.copy(controlling = it.isRemoteFor(playingHere || handingOver), selfName = selfName) }
+            combine(sync.shares, sync.theirShares, ::Pair),
+        ) { s, state, playingHere, handingOver, (mine, theirs) ->
+            state
+                .toDomain(paired = s != null)
+                .let { it.copy(devices = it.devices.map { d -> d.copy(sharing = mine[d.id], sharedBack = theirs[d.id]) }) }
+                .let { it.copy(controlling = it.isRemoteFor(playingHere || handingOver), selfName = selfName) }
         }.stateIn(scope, SharingStarted.Eagerly, DeviceLink())
+
+    override val sharePrompt: StateFlow<LinkedDevice?> =
+        combine(sync.prompt, link) { id, l -> l.devices.firstOrNull { it.id == id } }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override fun setSharing(
+        deviceId: String,
+        on: Boolean,
+    ) = sync.setSharing(deviceId, on)
+
+    override val matchTheme: StateFlow<Boolean> = sync.matchTheme
+
+    override fun setMatchTheme(on: Boolean) = sync.setMatchTheme(on)
 
     init {
         scope.launch {

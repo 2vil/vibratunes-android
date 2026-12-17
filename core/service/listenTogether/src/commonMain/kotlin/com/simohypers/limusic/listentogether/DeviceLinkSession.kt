@@ -76,6 +76,17 @@ sealed interface LinkEvent {
     /** Unlinked from another device. */
     data object Kicked : LinkEvent
 
+    /** Another linked device came online while this one was in the room. */
+    data class PeerOnline(
+        val id: String,
+    ) : LinkEvent
+
+    /** Shared data from another device (a `sync_*` action), as sent. */
+    data class Sync(
+        val from: String,
+        val action: kotlinx.serialization.json.JsonObject,
+    ) : LinkEvent
+
     /** A control from another device: for this phone as the player, or [RemoteAction.TakeOver] while it isn't. */
     data class Remote(
         val action: RemoteAction,
@@ -237,6 +248,15 @@ class DeviceLinkSession(
         scope.launch { client.send(MessageTypes.REMOTE, RemotePayload(action, to = to)) }
     }
 
+    /** Shared data for one other device. Dropped by the server when [to] is offline. */
+    fun sync(
+        to: String,
+        action: kotlinx.serialization.json.JsonObject,
+    ) {
+        if (_state.value.connection != LinkConnection.CONNECTED) return
+        scope.launch { client.send(MessageTypes.SYNC, SyncPayload(action, to = to)) }
+    }
+
     fun unlink(deviceId: String) {
         scope.launch { client.send(MessageTypes.KICK_USER, KickUserPayload(userId = deviceId)) }
         _state.update { s -> s.copy(users = s.users.filter { it.userId != deviceId }) }
@@ -336,6 +356,7 @@ class DeviceLinkSession(
                 val p = payload as? UserJoinedPayload ?: return
                 val user = UserInfo(userId = p.userId, username = p.username, isConnected = true)
                 _state.update { s -> s.copy(users = s.users.filter { it.userId != p.userId } + user) }
+                _events.emit(LinkEvent.PeerOnline(p.userId))
             }
             MessageTypes.USER_LEFT -> {
                 val id = (payload as? UserLeftPayload)?.userId ?: return
@@ -349,7 +370,11 @@ class DeviceLinkSession(
                 }
             }
             MessageTypes.USER_DISCONNECTED -> setOnline((payload as? UserDisconnectedPayload)?.userId, false)
-            MessageTypes.USER_RECONNECTED -> setOnline((payload as? UserReconnectedPayload)?.userId, true)
+            MessageTypes.USER_RECONNECTED -> {
+                val id = (payload as? UserReconnectedPayload)?.userId ?: return
+                setOnline(id, true)
+                _events.emit(LinkEvent.PeerOnline(id))
+            }
             MessageTypes.HOST_CHANGED -> {
                 val id = (payload as? HostChangedPayload)?.newHostId ?: return
                 // The new player's queue follows from it; ours goes out again if we play again.
@@ -363,6 +388,7 @@ class DeviceLinkSession(
                 // Take over only while not the player; everything else only while it is.
                 if ((action == RemoteAction.TakeOver) != _state.value.isPlayer) _events.emit(LinkEvent.Remote(action))
             }
+            MessageTypes.SYNC -> (payload as? SyncPayload)?.let { _events.emit(LinkEvent.Sync(it.from, it.action)) }
             MessageTypes.SYNC_PLAYBACK -> {
                 val p = payload as? PlaybackActionPayload ?: return
                 _state.update { it.applied(p, client.serverNow() ?: 0L) }

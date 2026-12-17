@@ -10,12 +10,14 @@ import androidx.room.useWriterConnection
 import com.simohypers.limusic.domain.data.entities.AlbumEntity
 import com.simohypers.limusic.domain.data.entities.ArtistEntity
 import com.simohypers.limusic.domain.data.entities.ArtistMotionEntity
+import com.simohypers.limusic.domain.data.entities.ImportMatchEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqCurveEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqEntryEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqIndexMetaEntity
 import com.simohypers.limusic.domain.data.entities.EpisodeEntity
 import com.simohypers.limusic.domain.data.entities.FollowedArtistSingleAndAlbum
 import com.simohypers.limusic.domain.data.entities.GoogleAccountEntity
+import com.simohypers.limusic.domain.data.entities.ListenEntity
 import com.simohypers.limusic.domain.data.entities.LocalPlaylistEntity
 import com.simohypers.limusic.domain.data.entities.LyricsEntity
 import com.simohypers.limusic.domain.data.entities.NewFormatEntity
@@ -30,8 +32,6 @@ import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
 import com.simohypers.limusic.domain.data.entities.TranslatedLyricsEntity
 import com.simohypers.limusic.domain.data.entities.YourYouTubePlaylistList
-import com.simohypers.limusic.domain.data.entities.analytics.EventArtistEntity
-import com.simohypers.limusic.domain.data.entities.analytics.PlaybackEventEntity
 
 @Database(
     entities = [
@@ -39,11 +39,11 @@ import com.simohypers.limusic.domain.data.entities.analytics.PlaybackEventEntity
         AlbumEntity::class, PlaylistEntity::class, LocalPlaylistEntity::class, LyricsEntity::class, QueueEntity::class,
         SetVideoIdEntity::class, PairSongLocalPlaylist::class, GoogleAccountEntity::class, FollowedArtistSingleAndAlbum::class,
         NotificationEntity::class, TranslatedLyricsEntity::class, PodcastsEntity::class, EpisodeEntity::class,
-        YourYouTubePlaylistList::class, PlaybackEventEntity::class, EventArtistEntity::class,
+        YourYouTubePlaylistList::class, ListenEntity::class,
         AutoEqEntryEntity::class, AutoEqIndexMetaEntity::class, AutoEqCurveEntity::class,
-        ArtistMotionEntity::class
+        ArtistMotionEntity::class, ImportMatchEntity::class,
     ],
-    version = 30,
+    version = 34,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(
@@ -104,6 +104,15 @@ import com.simohypers.limusic.domain.data.entities.analytics.PlaybackEventEntity
         AutoMigration(27, 28),
         AutoMigration(28, 29),
         AutoMigration(29, 30),
+        // 31 adds the listening log and drops SimpMusic's play tables, which nothing has written
+        // since before the first release.
+        AutoMigration(30, 31, spec = AutoMigration30_31::class),
+        // 32 adds search_history.at, filled from the old order.
+        AutoMigration(31, 32, spec = AutoMigration31_32::class),
+        // 33 adds import_matches (the Spotify import's match cache). One new table and nothing else.
+        AutoMigration(32, 33),
+        // 34 folds synced plays stored once per device link into one row: LISTENS_RECEIVED_ONCE,
+        // a hand-written migration in getDatabaseBuilder. No schema change.
     ],
 )
 @TypeConverters(Converters::class)
@@ -132,3 +141,11 @@ abstract class MusicDatabase : RoomDatabase() {
 expect fun getDatabaseBuilder(converters: Converters): RoomDatabase.Builder<MusicDatabase>
 
 expect fun getDatabasePath(): String
+
+/** Migration 33 to 34: one received play per videoId and playedAt, the longest kept, whatever
+ * device id brought it. Desktop runs the same fold on open (`listen_received_once`). */
+internal const val LISTENS_RECEIVED_ONCE =
+    "DELETE FROM listens WHERE origin != '' AND id NOT IN (" +
+        "SELECT id FROM (SELECT id, row_number() OVER (" +
+        "PARTITION BY videoId, playedAt ORDER BY secs DESC, id DESC) AS n " +
+        "FROM listens WHERE origin != '') WHERE n = 1)"

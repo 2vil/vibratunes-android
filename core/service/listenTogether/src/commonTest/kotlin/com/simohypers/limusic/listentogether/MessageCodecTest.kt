@@ -163,6 +163,22 @@ class MessageCodecTest {
         )
     }
 
+    /** Sync data between linked devices: any `sync_*` action passes through as JSON, both ways. */
+    @Test
+    fun syncActionsPassThroughAsJson() {
+        val action =
+            kotlinx.serialization.json.buildJsonObject {
+                put("kind", kotlinx.serialization.json.JsonPrimitive("sync_pull"))
+                put("plays_since", kotlinx.serialization.json.JsonPrimitive(1765100000))
+            }
+        assertEquals(
+            """{"type":"remote","action":{"kind":"sync_pull","plays_since":1765100000},"to":"d"}""",
+            codec.encode(MessageTypes.SYNC, SyncPayload(action, to = "d")),
+        )
+        val (type, payload) = codec.decode("""{"type":"remote","from":"d","action":{"kind":"sync_pull","plays_since":1765100000}}""")!!
+        assertEquals(MessageTypes.SYNC to SyncPayload(action, from = "d"), type to payload)
+    }
+
     @Test
     fun linkStatusLines() {
         val (type, payload) = codec.decode("""{"type":"link_status","status":{"current":0,"items":[],"offset":0}}""")!!

@@ -1,5 +1,6 @@
 package com.simohypers.limusic.data.db.datasource
 
+import com.simohypers.limusic.domain.data.entities.ImportMatchEntity
 import DatabaseDao
 import com.simohypers.limusic.data.db.MusicDatabase
 import com.simohypers.limusic.domain.data.entities.AlbumEntity
@@ -21,6 +22,7 @@ import com.simohypers.limusic.domain.data.entities.PodcastsEntity
 import com.simohypers.limusic.domain.data.entities.QueueEntity
 import com.simohypers.limusic.domain.data.entities.SearchHistory
 import com.simohypers.limusic.domain.data.entities.SetVideoIdEntity
+import com.simohypers.limusic.domain.data.entities.ListenEntity
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
 import com.simohypers.limusic.domain.data.entities.TranslatedLyricsEntity
@@ -55,6 +57,8 @@ internal class LocalDataSource(
     suspend fun getAllDownloadedPlaylist() = databaseDao.getAllDownloadedPlaylist()
 
     suspend fun getSearchHistory() = databaseDao.getSearchHistory()
+
+    fun searchHistoryFlow() = databaseDao.searchHistoryFlow()
 
     suspend fun deleteSearchHistory() = databaseDao.deleteSearchHistory()
 
@@ -101,13 +105,37 @@ internal class LocalDataSource(
 
     suspend fun keptVideoIds() = databaseDao.keptVideoIds()
 
+    suspend fun keptCollectionCovers() = databaseDao.keptCollectionCovers()
+
     fun downloadCount(videoIds: List<String>) = databaseDao.downloadCount(videoIds)
 
     fun downloadedVideoIds() = databaseDao.downloadedVideoIds()
 
     // ===== Clear listening history + drop orphaned songs =====
 
-    suspend fun deleteAllPlaybackEvents() = databaseDao.deleteAllPlaybackEvents()
+    suspend fun deleteAllListens() = databaseDao.deleteAllListens()
+
+    suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    ) = databaseDao.saveListen(videoId, playedAt, secs, origin = "")
+
+    suspend fun saveListens(
+        origin: String,
+        plays: List<ListenEntity>,
+    ) = databaseDao.saveListens(origin, plays)
+
+    suspend fun getOwnListensSince(
+        since: Long,
+        limit: Int,
+    ) = databaseDao.getOwnListensSince(since, limit)
+
+    fun ownListenCount() = databaseDao.ownListenCount()
+
+    fun listenTimes() = databaseDao.listenTimes()
+
+    suspend fun getSongPlaysSince(since: Long) = databaseDao.getSongPlaysSince(since)
 
     suspend fun deleteUnfollowedArtists() = databaseDao.deleteUnfollowedArtists()
 
@@ -749,6 +777,10 @@ internal class LocalDataSource(
         entries: List<AutoEqEntryEntity>,
         meta: AutoEqIndexMetaEntity,
     ) = databaseDao.replaceAutoEqIndex(entries, meta)
+
+    suspend fun getImportMatch(key: String) = databaseDao.getImportMatch(key)
+
+    suspend fun upsertImportMatch(match: ImportMatchEntity) = databaseDao.upsertImportMatch(match)
 }
 
 /**

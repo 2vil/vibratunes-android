@@ -10,6 +10,7 @@ import androidx.room.Update
 import com.simohypers.limusic.domain.data.entities.AlbumEntity
 import com.simohypers.limusic.domain.data.entities.ArtistEntity
 import com.simohypers.limusic.domain.data.entities.ArtistMotionEntity
+import com.simohypers.limusic.domain.data.entities.ImportMatchEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqCurveEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqEntryEntity
 import com.simohypers.limusic.domain.data.entities.AutoEqIndexMetaEntity
@@ -27,18 +28,14 @@ import com.simohypers.limusic.domain.data.entities.PodcastsEntity
 import com.simohypers.limusic.domain.data.entities.QueueEntity
 import com.simohypers.limusic.domain.data.entities.SearchHistory
 import com.simohypers.limusic.domain.data.entities.SetVideoIdEntity
+import com.simohypers.limusic.domain.data.entities.ListenEntity
+import com.simohypers.limusic.domain.data.entities.ListenRow
+import com.simohypers.limusic.domain.data.entities.ListenTime
+import com.simohypers.limusic.domain.data.entities.SongPlays
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
 import com.simohypers.limusic.domain.data.entities.TranslatedLyricsEntity
 import com.simohypers.limusic.domain.data.entities.YourYouTubePlaylistList
-import com.simohypers.limusic.domain.data.entities.analytics.EventArtistEntity
-import com.simohypers.limusic.domain.data.entities.analytics.PlaybackEventEntity
-import com.simohypers.limusic.domain.data.entities.analytics.query.DecadeCount
-import com.simohypers.limusic.domain.data.entities.analytics.query.PlaybackSample
-import com.simohypers.limusic.domain.data.entities.analytics.query.TopPlayedAlbum
-import com.simohypers.limusic.domain.data.entities.analytics.query.TopPlayedArtist
-import com.simohypers.limusic.domain.data.entities.analytics.query.TopPlayedArtistTime
-import com.simohypers.limusic.domain.data.entities.analytics.query.TopPlayedTracks
 import com.simohypers.limusic.domain.data.model.download.DownloadCount
 import com.simohypers.limusic.domain.data.type.PlaylistType
 import com.simohypers.limusic.domain.data.type.RecentlyType
@@ -173,9 +170,12 @@ interface DatabaseDao {
     }
 
     // Get search history
-    // Oldest first: a repeat search is REPLACEd, so it gets a new rowid and moves to the end.
-    @Query("SELECT * FROM search_history ORDER BY rowid")
+    // Oldest first: a repeat search is REPLACEd with a new time (and rowid, for ties).
+    @Query("SELECT * FROM search_history ORDER BY at, rowid")
     suspend fun getSearchHistory(): List<SearchHistory>
+
+    @Query("SELECT * FROM search_history")
+    fun searchHistoryFlow(): Flow<List<SearchHistory>>
 
     @Query("DELETE FROM search_history")
     suspend fun deleteSearchHistory()
@@ -479,6 +479,13 @@ interface DatabaseDao {
             "WHERE playlistId IN (SELECT id FROM local_playlist WHERE downloadState = 3)",
     )
     suspend fun keptVideoIds(): List<String>
+
+    @Query(
+        "SELECT thumbnails FROM album WHERE downloadState = 3 AND thumbnails LIKE 'http%' " +
+            "UNION SELECT thumbnails FROM playlist WHERE downloadState = 3 AND thumbnails LIKE 'http%' " +
+            "UNION SELECT thumbnail FROM local_playlist WHERE downloadState = 3 AND thumbnail LIKE 'http%'",
+    )
+    suspend fun keptCollectionCovers(): List<String>
 
     @Query(
         "SELECT COUNT(CASE WHEN downloadState = 3 THEN 1 END) AS downloaded, " +
@@ -1117,65 +1124,75 @@ interface DatabaseDao {
     @Query("DELETE FROM your_youtube_playlist_list")
     suspend fun deleteAllYourYouTubePlaylist()
 
-    // Playback Event
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertPlaybackEvent(playbackEventEntity: PlaybackEventEntity): Long
-
-    @Insert
-    suspend fun insertEventArtist(eventArtist: EventArtistEntity)
-
-    @Transaction
-    suspend fun insertPlaybackWithArtists(
+    // Listening log (desktop's `listens`, #396): one row per play, seconds really heard.
+    // One statement for the first write and every later one, keyed by the play rather than a row id,
+    // so writes landing out of order still leave the most seconds heard.
+    // [origin] is empty for this phone's own plays, or the linked device a play came from.
+    @Query(
+        "INSERT INTO listens(videoId, playedAt, secs, origin) VALUES(:videoId, :playedAt, :secs, :origin) " +
+            "ON CONFLICT(origin, videoId, playedAt) DO UPDATE SET secs = max(secs, excluded.secs)",
+    )
+    suspend fun saveListen(
         videoId: String,
-        channelIds: List<String>,
-        albumBrowseId: String?,
-        durationSecond: Long,
-        listenedSecond: Long,
-    ): Long {
-        val timestamp = now()
+        playedAt: Long,
+        secs: Long,
+        origin: String,
+    )
 
-        val eventId =
-            insertPlaybackEvent(
-                PlaybackEventEntity(
-                    timestamp = timestamp,
-                    videoId = videoId,
-                    albumBrowseId = albumBrowseId,
-                    durationSecond = durationSecond,
-                    listenedSecond = listenedSecond,
-                ),
-            )
+    @Query(
+        "UPDATE listens SET secs = max(secs, :secs) WHERE origin != '' AND videoId = :videoId AND playedAt = :playedAt",
+    )
+    suspend fun updateReceivedListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    ): Int
 
-        // A track can credit the same channel twice (YouTube lists it in both the artist and the
-        // featured runs). `event_artist` is keyed on (eventId, channelId), so the second insert
-        // aborts the whole transaction and the exception surfaces as a crash mid-playback (#2521).
-        // One play counts once per artist anyway.
-        channelIds.distinct().forEach { channelId ->
-            insertEventArtist(
-                EventArtistEntity(
-                    eventId = eventId,
-                    channelId = channelId,
-                    timestamp = timestamp,
-                ),
-            )
+    /**
+     * Plays from a linked device, in one transaction: a page is up to a few hundred. Linking again
+     * gives the device a new id and it resends its whole history, so a play already received under
+     * any id keeps its one row and its longest time. Own plays stay apart: the same song can start
+     * in the same second on two devices.
+     */
+    @Transaction
+    suspend fun saveListens(
+        origin: String,
+        plays: List<ListenEntity>,
+    ) {
+        if (origin.isEmpty()) return // '' is this phone's own plays.
+        plays.forEach {
+            if (updateReceivedListen(it.videoId, it.playedAt, it.secs) == 0) {
+                saveListen(it.videoId, it.playedAt, it.secs, origin)
+            }
         }
-        return eventId
     }
 
-    @Query("SELECT * FROM playback_event ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
-    suspend fun getPlaybackEventsByOffset(
-        offset: Int,
+    /** This phone's own plays from [since] on, oldest first, with what their song rows know. */
+    @Query(
+        "SELECT l.videoId, l.playedAt, l.secs, s.title, s.artistName, s.artistId, s.albumName, s.albumId, " +
+            "s.durationSeconds, s.thumbnails, s.videoType FROM listens l LEFT JOIN song s ON s.videoId = l.videoId " +
+            "WHERE l.origin = '' AND l.playedAt >= :since ORDER BY l.playedAt, l.id LIMIT :limit",
+    )
+    suspend fun getOwnListensSince(
+        since: Long,
         limit: Int,
-    ): List<PlaybackEventEntity>
+    ): List<ListenRow>
 
-    @Query("SELECT * FROM playback_event WHERE timestamp > :cutoffTimestamp ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
-    suspend fun getPlaybackEventsByOffsetAndTimestamp(
-        offset: Int,
-        limit: Int,
-        cutoffTimestamp: LocalDateTime,
-    ): List<PlaybackEventEntity>
+    @Query("SELECT COUNT(*) FROM listens WHERE origin = ''")
+    fun ownListenCount(): Flow<Int>
 
-    @Query("DELETE FROM playback_event WHERE timestamp < :cutoffTimestamp")
-    suspend fun deleteOldPlaybackEvents(cutoffTimestamp: LocalDateTime)
+    /** Every play's time, for the stats page. A Flow so the page follows new plays and synced ones. */
+    @Query("SELECT playedAt, secs FROM listens ORDER BY playedAt")
+    fun listenTimes(): Flow<List<ListenTime>>
+
+    /** Each song's plays from [since] on, with its first play ever and its song row. */
+    @Query(
+        "SELECT l.videoId, COUNT(*) AS plays, SUM(l.secs) AS secs, MIN(f.firstAt) AS firstAt, s.title, s.artistName, " +
+            "s.artistId, s.albumName, s.albumId, s.durationSeconds, s.thumbnails, s.videoType FROM listens l " +
+            "JOIN (SELECT videoId, MIN(playedAt) AS firstAt FROM listens GROUP BY videoId) f ON f.videoId = l.videoId " +
+            "LEFT JOIN song s ON s.videoId = l.videoId WHERE l.playedAt >= :since GROUP BY l.videoId",
+    )
+    suspend fun getSongPlaysSince(since: Long): List<SongPlays>
 
     // ===== Clear listening history + drop orphaned songs =====
     //
@@ -1198,8 +1215,8 @@ interface DatabaseDao {
     // List as "the rows" and then has no way to build the inner one — so pulling these lists into
     // Kotlin to filter them is not an option anyway.
 
-    @Query("DELETE FROM playback_event")
-    suspend fun deleteAllPlaybackEvents()
+    @Query("DELETE FROM listens")
+    suspend fun deleteAllListens()
 
     /**
      * Artists cached only because they turned up while browsing.
@@ -1401,192 +1418,6 @@ interface DatabaseDao {
     @Query("DELETE FROM song_info WHERE videoId NOT IN (SELECT videoId FROM song)")
     suspend fun deleteStaleSongInfo(): Int
 
-    // Query event
-    @Query(
-        "SELECT \n" +
-            "  videoId,\n" +
-            "  COUNT(*) AS playCount,\n" +
-            "  SUM(listenedSecond) AS totalListeningTime\n" +
-            "FROM playback_event\n" +
-            "WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp\n" +
-            "GROUP BY videoId\n" +
-            "ORDER BY playCount DESC\n" +
-            "LIMIT 100",
-    )
-    suspend fun queryTopPlayedSongsInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<TopPlayedTracks>
-
-    @Query(
-        "SELECT channelId, COUNT(*) AS playCount FROM event_artist" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp" +
-            " GROUP BY channelId" + " ORDER BY playCount DESC" +
-            " LIMIT 100",
-    )
-    suspend fun queryTopArtistsInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<TopPlayedArtist>
-
-    /**
-     * The same ranking as [queryTopArtistsInRange], carrying the seconds as well.
-     *
-     * `event_artist` holds one row per artist per play and no duration at all, so the time can only
-     * come from the join back to `playback_event`. A track credited to several artists hands its
-     * full `listenedSecond` to each of them — the figure means "time spent with this artist", so a
-     * duet counts as time with both and the column deliberately does not sum to the period total.
-     */
-    @Query(
-        "SELECT ea.channelId, COUNT(*) AS playCount, SUM(pe.listenedSecond) AS totalListeningTime" +
-            " FROM event_artist ea JOIN playback_event pe ON pe.eventId = ea.eventId" +
-            " WHERE ea.timestamp BETWEEN :startTimestamp AND :endTimestamp" +
-            " GROUP BY ea.channelId" + " ORDER BY playCount DESC" +
-            " LIMIT 100",
-    )
-    suspend fun queryTopArtistsWithTimeInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<TopPlayedArtistTime>
-
-    @Query(
-        "SELECT \n" +
-            "  albumBrowseId,\n" +
-            "  COUNT(*) AS playCount\n" +
-            "FROM playback_event\n" +
-            "WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp\n" +
-            "AND albumBrowseId IS NOT NULL " +
-            "GROUP BY albumBrowseId\n" +
-            "ORDER BY playCount DESC\n" +
-            "LIMIT 100",
-    )
-    suspend fun queryTopAlbumsInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<TopPlayedAlbum>
-
-    @Query("SELECT COUNT(*) FROM playback_event")
-    suspend fun getTotalPlaybackEventCount(): Long
-
-    @Query("SELECT COUNT(*) FROM event_artist")
-    suspend fun getTotalEventArtistCount(): Long
-
-    @Query("SELECT SUM(listenedSecond) FROM playback_event")
-    suspend fun getTotalListeningTimeInSeconds(): Long
-
-    @Query("SELECT COUNT(*) FROM playback_event WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp")
-    suspend fun getPlaybackEventCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Long
-
-    /**
-     * Every play in the range, as timestamp + listened seconds.
-     *
-     * One pass feeds the listening clock, the busiest day, the plays-per-day average and the
-     * consistency axis — all of which are LOCAL-time questions over the same rows. Doing them as
-     * four SQL aggregates would mean four scans and `'localtime'` in each, whose answer depends on
-     * the process timezone; doing them in Kotlin costs one scan and is timezone-correct.
-     */
-    @Query(
-        "SELECT timestamp, listenedSecond FROM playback_event" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp",
-    )
-    suspend fun getPlaybackSamplesInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<PlaybackSample>
-
-    @Query(
-        "SELECT COUNT(DISTINCT videoId) FROM playback_event" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp",
-    )
-    suspend fun getDistinctTrackCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Int
-
-    @Query(
-        "SELECT COUNT(DISTINCT albumBrowseId) FROM playback_event" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp AND albumBrowseId IS NOT NULL",
-    )
-    suspend fun getDistinctAlbumCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Int
-
-    @Query(
-        "SELECT COUNT(DISTINCT channelId) FROM event_artist" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp",
-    )
-    suspend fun getDistinctArtistCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Int
-
-    /**
-     * Artists heard for the FIRST time inside the range.
-     *
-     * `MIN(timestamp)` is taken over the artist's whole history, not over the range, so an artist
-     * played last year and again this week is not new — grouping inside the window instead would
-     * call every artist new, which is the obvious wrong answer this guards against.
-     */
-    @Query(
-        "SELECT COUNT(*) FROM (SELECT channelId FROM event_artist GROUP BY channelId" +
-            " HAVING MIN(timestamp) BETWEEN :startTimestamp AND :endTimestamp)",
-    )
-    suspend fun getNewArtistCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Int
-
-    /**
-     * Play counts for EVERY artist in the range, unbounded.
-     *
-     * [queryTopArtistsInRange] caps at 100, which is right for a top-five list and wrong here: the
-     * concentration and diversity axes are shares of the whole, so a cut-off tail would inflate
-     * both.
-     */
-    @Query(
-        "SELECT channelId, COUNT(*) AS playCount FROM event_artist" +
-            " WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp" +
-            " GROUP BY channelId ORDER BY playCount DESC",
-    )
-    suspend fun getArtistPlayCountsInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<TopPlayedArtist>
-
-    /**
-     * Plays bucketed by the release decade of the album they belong to.
-     *
-     * `album.year` is whatever YouTube returned — usually "2020", sometimes absent, occasionally
-     * something else — so the row is only counted when the first four characters parse to a
-     * plausible year.
-     */
-    @Query(
-        "SELECT (CAST(SUBSTR(a.year, 1, 4) AS INTEGER) / 10) * 10 AS decade, COUNT(*) AS playCount" +
-            " FROM playback_event p JOIN album a ON a.browseId = p.albumBrowseId" +
-            " WHERE p.timestamp BETWEEN :startTimestamp AND :endTimestamp" +
-            " AND a.year IS NOT NULL AND CAST(SUBSTR(a.year, 1, 4) AS INTEGER) > 1900" +
-            " GROUP BY decade ORDER BY decade",
-    )
-    suspend fun getDecadeCountsInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): List<DecadeCount>
-
-    /** How many plays in the range could be dated at all — the denominator for the decade chart. */
-    @Query(
-        "SELECT COUNT(*) FROM playback_event p JOIN album a ON a.browseId = p.albumBrowseId" +
-            " WHERE p.timestamp BETWEEN :startTimestamp AND :endTimestamp" +
-            " AND a.year IS NOT NULL AND CAST(SUBSTR(a.year, 1, 4) AS INTEGER) > 1900",
-    )
-    suspend fun getDatedPlayCountInRange(
-        startTimestamp: LocalDateTime,
-        endTimestamp: LocalDateTime,
-    ): Int
-
     // ========== AutoEq ==========
 
     @Query("SELECT COUNT(*) FROM autoeq_entry")
@@ -1647,4 +1478,12 @@ interface DatabaseDao {
         insertAutoEqEntries(entries)
         upsertAutoEqIndexMeta(meta)
     }
+
+    // Spotify import's match cache
+
+    @Query("SELECT * FROM import_matches WHERE `key` = :key")
+    suspend fun getImportMatch(key: String): ImportMatchEntity?
+
+    @Insert(onConflict = OnConflictStrategy.Companion.REPLACE)
+    suspend fun upsertImportMatch(match: ImportMatchEntity)
 }

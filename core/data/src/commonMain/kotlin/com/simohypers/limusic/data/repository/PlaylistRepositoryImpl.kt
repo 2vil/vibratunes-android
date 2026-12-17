@@ -2,6 +2,8 @@ package com.simohypers.limusic.data.repository
 
 import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.data.extension.getFullDataFromDB
+import com.simohypers.limusic.data.io.localImageExists
+import com.simohypers.limusic.data.io.readLocalImageBytes
 import com.simohypers.limusic.data.mapping.toListTrack
 import com.simohypers.limusic.data.mapping.toTrack
 import com.simohypers.limusic.data.mapping.toYouTubeWatchEndpoint
@@ -51,6 +53,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
+import okio.IOException
+
+/**
+ * A cover picked for a YouTube playlist, kept on the phone and drawn over YouTube's own, as desktop
+ * does: an account without a verified phone number can't set one up there at all.
+ */
+internal fun playlistCoverKey(playlistId: String) = "playlist_cover_${playlistId.removePrefix("VL")}"
 
 internal class PlaylistRepositoryImpl(
     private val dataStoreManager: DataStoreManager,
@@ -71,6 +80,14 @@ internal class PlaylistRepositoryImpl(
         enabled: Boolean,
     ) = dataStoreManager.putString(collabKey(bareId), if (enabled) "1" else "")
 
+    // A restored backup carries the setting but not the file, and a dead path would hide YouTube's cover.
+    private suspend fun localCover(playlistId: String): List<Thumbnail>? =
+        dataStoreManager
+            .getString(playlistCoverKey(playlistId))
+            .firstOrNull()
+            ?.takeIf { it.isNotEmpty() && localImageExists(it) }
+            ?.let { listOf(Thumbnail(544, it, 544)) }
+
     override fun getAllPlaylists(limit: Int): Flow<List<PlaylistEntity>> =
         flow {
             emit(localDataSource.getAllPlaylists(limit))
@@ -78,7 +95,8 @@ internal class PlaylistRepositoryImpl(
 
     override fun getPlaylist(id: String): Flow<PlaylistEntity?> =
         flow {
-            emit(localDataSource.getPlaylist(id))
+            // The saved copy too: a cover changed offline hasn't been through an online load yet.
+            emit(localDataSource.getPlaylist(id)?.let { p -> localCover(p.id)?.let { p.copy(thumbnails = it.first().url) } ?: p })
         }.flowOn(Dispatchers.IO)
 
     override fun getLikedPlaylists(): Flow<List<PlaylistEntity>> =
@@ -616,6 +634,7 @@ internal class PlaylistRepositoryImpl(
                                                 saved = saved,
                                                 sortMenu = shelf?.header?.playlistSortMenu(),
                                                 collaborative = playlist.collaborative || localCollab,
+                                                thumbnails = localCover(bareId) ?: playlist.thumbnails,
                                             ),
                                             continueParam,
                                         ),
@@ -714,7 +733,7 @@ internal class PlaylistRepositoryImpl(
                             }
                     }
                     if (listItem.isNotEmpty()) {
-                        emit(listItem)
+                        emit(listItem.map { p -> localCover(p.browseId)?.let { p.copy(thumbnails = it) } ?: p })
                         val account = localDataSource.getUsedGoogleAccount()
                         val isNeeded =
                             dataStoreManager.keepYouTubePlaylistOffline.first() == DataStoreManager.TRUE &&
@@ -844,7 +863,7 @@ internal class PlaylistRepositoryImpl(
         title: String?,
         description: String?,
         privacy: String?,
-        cover: ByteArray?,
+        cover: String?,
     ): Flow<Resource<String>> =
         flow {
             val details =
@@ -853,22 +872,35 @@ internal class PlaylistRepositoryImpl(
                 } else {
                     youTube.editPlaylist(playlistId, title, description, privacy)
                 }
-            val result =
-                details.mapCatching { status ->
-                    check(status in 200..299) { "HTTP $status" }
-                    if (cover != null) {
-                        val coverStatus = youTube.setPlaylistCustomThumbnail(playlistId, cover).getOrThrow()
-                        check(coverStatus in 200..299) { "Cover: HTTP $coverStatus" }
-                    }
+            details
+                .mapCatching { status -> check(status in 200..299) { "HTTP $status" } }
+                .onFailure {
+                    emit(Resource.Error<String>(it.message ?: "Unknown error"))
+                    return@flow
                 }
-            result
-                .onSuccess {
-                    if (privacy == "PRIVATE") {
-                        writeCollabMarker(playlistId.removePrefix("VL"), false)
-                    }
-                    emit(Resource.Success(""))
+            if (privacy == "PRIVATE") {
+                writeCollabMarker(playlistId.removePrefix("VL"), false)
+            }
+            if (cover == null) {
+                emit(Resource.Success(""))
+                return@flow
+            }
+            // Kept here first, so a refusal up there never costs the cover.
+            dataStoreManager.putString(playlistCoverKey(playlistId), cover)
+            val upload =
+                readLocalImageBytes(cover)?.let { bytes ->
+                    youTube
+                        .setPlaylistCustomThumbnail(playlistId, bytes)
+                        .mapCatching { status -> check(status in 200..299) { "HTTP $status" } }
+                } ?: Result.failure(IOException("Could not read $cover"))
+            val note =
+                upload.exceptionOrNull()?.let {
+                    Logger.w("PlaylistRepositoryImpl", "Cover not uploaded: ${it.message}")
+                    // Desktop's split: an answer from YouTube is the phone-number refusal (a 404 on
+                    // the attach), no answer at all is the network.
+                    if (it is IOException) PlaylistRepository.COVER_NOT_SENT else PlaylistRepository.COVER_REFUSED
                 }
-                .onFailure { emit(Resource.Error<String>(it.message ?: "Unknown error")) }
+            emit(Resource.Success(note ?: ""))
         }.flowOn(Dispatchers.IO)
 
     private suspend fun restorePrivate(playlistId: String): Boolean =
@@ -982,6 +1014,7 @@ internal class PlaylistRepositoryImpl(
                 localDataSource.getLocalPlaylistByYoutubePlaylistId(id)?.let { localDataSource.deleteLocalPlaylist(it.id) }
             }
             writeCollabMarker(bare, false)
+            dataStoreManager.putString(playlistCoverKey(bare), "")
             emit(Resource.Success(""))
         }.flowOn(Dispatchers.IO)
 

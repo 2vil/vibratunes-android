@@ -229,6 +229,8 @@ class Ytmusic {
             if (client.referer != null && isUsingReferer) {
                 append("Referer", client.referer)
             }
+            // Desktop sends it on every request, the anonymous ones too (transport.rs).
+            visitorData?.takeIf { it.isNotEmpty() }?.let { append("X-Goog-Visitor-Id", it) }
             // The account markers only travel with the cookie: on an anonymous request they can
             // make YouTube demand the credential that is not there (desktop Limusic, transport.rs).
             if (setLogin) {
@@ -272,6 +274,8 @@ class Ytmusic {
 
     /** BotGuard's tokens for this session and [videoId]; null without a session or a working minter. */
     suspend fun webPoTokens(videoId: String) = visitorData?.let { extractor.webPoTokens(videoId, it) }
+
+    fun webPoTokenRefused() = extractor.webPoTokenRefused()
 
     /** The text of an HLS playlist at [url], or null when it is refused or does not come. Logs no URL. */
     suspend fun fetchPlaylist(url: String): String? =
@@ -589,6 +593,39 @@ class Ytmusic {
                             addedVideoId = videoId,
                         ),
                     ),
+            ),
+        )
+    }
+
+    /** Many videos in one edit, which YouTube applies whole or not at all. */
+    suspend fun addItemsYouTubePlaylist(
+        playlistId: String,
+        videoIds: List<String>,
+    ) = httpClient.post("browse/edit_playlist") {
+        ytClient(WEB_REMIX, setLogin = true)
+        setBody(
+            EditPlaylistBody(
+                context = WEB_REMIX.toContext(locale, visitorData),
+                playlistId = playlistId.removePrefix("VL"),
+                actions = videoIds.map { EditPlaylistBody.Action(playlistName = null, action = "ACTION_ADD_VIDEO", addedVideoId = it) },
+            ),
+        )
+    }
+
+    /** Moves in one edit, applied in order: (setVideoId, the setVideoId it goes in front of, null for the end). */
+    suspend fun moveItemsYouTubePlaylist(
+        playlistId: String,
+        moves: List<Pair<String, String?>>,
+    ) = httpClient.post("browse/edit_playlist") {
+        ytClient(WEB_REMIX, setLogin = true)
+        setBody(
+            EditPlaylistBody(
+                context = WEB_REMIX.toContext(locale, visitorData),
+                playlistId = playlistId.removePrefix("VL"),
+                actions =
+                    moves.map { (setVideoId, before) ->
+                        EditPlaylistBody.Action(action = "ACTION_MOVE_VIDEO_BEFORE", setVideoId = setVideoId, movedSetVideoIdSuccessor = before)
+                    },
             ),
         )
     }

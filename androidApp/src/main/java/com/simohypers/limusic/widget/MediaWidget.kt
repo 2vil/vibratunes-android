@@ -1,5 +1,6 @@
 package com.simohypers.limusic.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.PowerManager
@@ -35,9 +36,9 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartService
+import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider as DayNight
 import androidx.glance.layout.Alignment
@@ -73,6 +74,7 @@ import com.simohypers.limusic.domain.mediaservice.handler.NowPlayingTrackState
 import com.simohypers.limusic.domain.mediaservice.handler.PlayerEvent
 import com.simohypers.limusic.domain.repository.SongRepository
 import com.simohypers.limusic.domain.utils.connectArtists
+import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.expect.ui.wallpaperColorScheme
 import com.simohypers.limusic.media3.di.playButtonIntent
 import com.simohypers.limusic.ui.theme.Appearance
@@ -80,6 +82,8 @@ import com.simohypers.limusic.ui.theme.ThemePreset
 import com.simohypers.limusic.ui.theme.themeScheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -89,6 +93,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -119,8 +125,8 @@ class MediaWidget :
         val firstPalette = colors.first()
         val saved = if (handler.nowPlayingState.value.isNotEmpty()) null else savedSong()?.shown()
         val firstArt = cover(context, handler.nowPlayingState.value.shownOr(saved)?.art)
-        // A session lives about 45 seconds; while it does these flows redraw it, after that
-        // [followMediaWidget] starts the next one.
+        // [redraw] composes this once per change; a session the system starts (placing, resizing)
+        // follows these flows until it times out.
         provideContent {
             val now by handler.nowPlayingState.collectAsState()
             val control by handler.controlState.collectAsState()
@@ -185,7 +191,7 @@ class MediaWidgetAction :
 /**
  * Redraws the placed widgets whenever the track, the play state or the theme changes. Runs for the
  * app process's life ([com.simohypers.limusic.LimusicApplication]); with no widget placed,
- * [updateAll] finds nothing to do.
+ * [redraw] finds nothing to do.
  */
 suspend fun followMediaWidget(
     context: Context,
@@ -199,8 +205,36 @@ suspend fun followMediaWidget(
         colors(context, store),
     ) { now, control, palette -> Triple(now, control, palette) }
         .distinctUntilChanged()
-        .collectLatest { MediaWidget().updateAll(context) }
+        .collectLatest { redraw(context) }
 }
+
+private val drawing = Mutex()
+
+/**
+ * Composes each placed widget once, here, and hands it to the launcher. Not Glance's updateAll: that
+ * feeds a session running as a WorkManager job, which the bar's redraws kept alive until Android
+ * stopped it at its 10-minute job limit. Until the system ran the job again, every redraw was
+ * dropped and the widget froze on an old song.
+ */
+private suspend fun redraw(context: Context) =
+    drawing.withLock {
+        val glance = GlanceAppWidgetManager(context)
+        val launcher = AppWidgetManager.getInstance(context)
+        glance.getGlanceIds(MediaWidget::class.java).forEach { id ->
+            try {
+                val appWidgetId = glance.getAppWidgetId(id)
+                // Its real size: without these options compose() falls back to the widget's minimum size.
+                val options = launcher.getAppWidgetOptions(appWidgetId)
+                // On the main thread like Glance's own worker: on a pool it copies the tree while composing it (blank or failed draws).
+                val views = withContext(Dispatchers.Main) { MediaWidget().compose(context, id, options) }
+                launcher.updateAppWidget(appWidgetId, views)
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                // A failed draw keeps the last one; the next change tries again.
+                Logger.w("Widget", "Redraw failed: $e")
+            }
+        }
+    }
 
 /** Where the track is, 0..1 in [STEPS] steps, or null with nothing loaded. */
 private val widgetProgress = MutableStateFlow<Float?>(null)
@@ -235,7 +269,7 @@ private suspend fun tickProgress(
                         }
                     if (at != widgetProgress.value) {
                         widgetProgress.value = at
-                        MediaWidget().updateAll(context)
+                        redraw(context)
                     }
                 }
                 if (playing) delay(1_000)

@@ -1,9 +1,11 @@
 package com.simohypers.limusic.media3.service.download
 
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.database.DatabaseProvider
 import android.os.SystemClock
 import androidx.media3.datasource.DataSpec
@@ -15,7 +17,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
-import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
@@ -131,7 +132,7 @@ internal class DownloadUtils(
             // instead, and let DownloadManager mark the download failed for the true reason.
             // Refused once this run: the downloader's retries would only ask again for the same no.
             // Pushed back on altogether: ask nothing until the user resumes.
-            PlaybackRefusals.blocked.value?.let { throw java.io.IOException("YouTube pushed back: $it") }
+            PlaybackRefusals.blocked.value?.let { throw PushedBackException(it) }
             PlaybackRefusals.reasonFor(mediaId)?.let {
                 throw java.io.IOException("YouTube refused $mediaId: $it")
             }
@@ -181,15 +182,10 @@ internal class DownloadUtils(
             if (!resolved) {
                 Logger.e("Stream", "Failed to resolve download stream URL for $mediaId")
                 if (mediaId in UnreachableStreams) throw StreamUnreachableException(mediaId)
-                throw java.io.IOException("Failed to resolve stream URL for $mediaId")
+                throw NoStreamException(mediaId)
             }
             return@Factory dataSpecReturn
         }
-    val downloadNotificationHelper =
-        DownloadNotificationHelper(
-            context,
-            MusicDownloadService.Companion.CHANNEL_ID,
-        )
     val downloadManager: DownloadManager =
         DownloadManager(
             context,
@@ -223,8 +219,8 @@ internal class DownloadUtils(
 
     /**
      * Audio only, even while "play video instead of audio" is on: a music video is often ten times
-     * the song, and playback streams it next to the downloaded audio online and plays the audio
-     * alone offline (MergingMediaSourceFactory.isVideoUnreachable).
+     * the song, and playback streams it next to the downloaded audio on a working network and plays
+     * the audio alone otherwise (MergingMediaSourceFactory.isVideoUnreachable).
      */
     override suspend fun downloadTracks(songs: List<SongEntity>): List<String> {
         if (songs.isEmpty()) return emptyList()
@@ -437,6 +433,7 @@ internal class DownloadUtils(
         if (failedOnNetwork.isEmpty()) return
         val again = failedOnNetwork.toList()
         failedOnNetwork.clear()
+        again.forEach(failures::remove)
         Logger.i("Download", "Back online: retrying ${again.size} download(s) that failed on the network")
         _queue.update { it.copy(failed = (it.failed - again.size).coerceAtLeast(0)) }
         again.forEach { id -> runCatching { downloadManager.downloadIndex.getDownload(id) }.getOrNull()?.request?.let(downloadManager::addDownload) }
@@ -444,22 +441,78 @@ internal class DownloadUtils(
         runCatching { DownloadService.start(context, MusicDownloadService::class.java) }
     }
 
+    // Main thread only: this batch's failed songs, id to (title, why), for the notification at its end.
+    private val failures = LinkedHashMap<String, Pair<String, String>>()
+
+    /** Why a download failed, in words a listener can act on. Never the raw message: it can hold a URL with the IP. */
+    private fun failureReason(
+        id: String,
+        error: Exception?,
+    ): String {
+        val chain = generateSequence(error as Throwable?) { it.cause }.take(8).toList()
+        // The block's reason only when the block failed this song, not a full disk that failed meanwhile.
+        val youtube = PlaybackRefusals.reasonFor(id) ?: chain.firstNotNullOfOrNull { (it as? PushedBackException)?.reason }
+        val code = chain.firstNotNullOfOrNull { (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode }
+        return when {
+            youtube != null -> context.getString(R.string.download_error_youtube, youtube)
+            error?.isNetworkFailure() == true -> context.getString(R.string.download_error_network)
+            chain.any { it is NoStreamException } -> context.getString(R.string.download_error_no_stream)
+            code != null -> context.getString(R.string.download_error_http, code)
+            chain.any { it.message?.contains("ENOSPC") == true } -> context.getString(R.string.download_error_storage)
+            else -> context.getString(R.string.download_error_unknown)
+        }
+    }
+
+    private fun postNotification(
+        id: Int,
+        icon: Int,
+        title: String,
+        lines: List<String>,
+    ) = NotificationUtil.setNotification(
+        context,
+        id,
+        NotificationCompat
+            .Builder(context, MusicDownloadService.CHANNEL_ID)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(lines.firstOrNull())
+            .setStyle(lines.takeIf { it.size > 1 }?.let { NotificationCompat.BigTextStyle().bigText(it.joinToString("\n")) })
+            .setContentIntent(context.openDownloads())
+            .setAutoCancel(true)
+            .build(),
+    )
+
     // Once the queue runs dry, not when a pause idles it.
     private fun notifyFinished() {
         val (finished, failed, remaining) = queue.value
         if (remaining > 0 || finished + failed == 0) return
-        val text =
-            listOfNotNull(
-                finished.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.downloads_finished, it, it) },
-                failed.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.downloads_failed, it, it) },
-            ).joinToString(" · ")
-        val notification =
-            if (finished > 0) {
-                downloadNotificationHelper.buildDownloadCompletedNotification(context, R.drawable.baseline_downloaded, null, text)
+        val songs = failures.values.toList()
+        failures.clear()
+        val single = songs.singleOrNull()?.takeIf { finished == 0 && failed == 1 }
+        val title =
+            if (single != null) {
+                context.getString(R.string.download_failed_song, single.first)
             } else {
-                downloadNotificationHelper.buildDownloadFailedNotification(context, R.drawable.baseline_error_outline_24, null, text)
+                listOfNotNull(
+                    finished.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.downloads_finished, it, it) },
+                    failed.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.downloads_failed, it, it) },
+                ).joinToString(" · ")
             }
-        NotificationUtil.setNotification(context, MusicDownloadService.NOTIFICATION_ID + 1, notification)
+        val lines =
+            if (single != null) {
+                listOf(single.second)
+            } else {
+                songs.take(MAX_FAILED_LINES).map { (song, why) -> "$song: $why" } +
+                    listOfNotNull(
+                        (songs.size - MAX_FAILED_LINES).takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.downloads_failed_more, it, it) },
+                    )
+            }
+        postNotification(
+            MusicDownloadService.NOTIFICATION_ID + 1,
+            if (failed > 0) R.drawable.baseline_error_outline_24 else R.drawable.baseline_downloaded,
+            title,
+            lines,
+        )
         _queue.update { it.copy(done = 0, failed = 0) }
     }
 
@@ -479,11 +532,11 @@ internal class DownloadUtils(
             PlaybackRefusals.blocked.collect { reason ->
                 if (reason != null) {
                     downloadManager.pauseDownloads()
-                    val text = context.getString(R.string.downloads_blocked, reason)
-                    NotificationUtil.setNotification(
-                        context,
+                    postNotification(
                         MusicDownloadService.NOTIFICATION_ID + 2,
-                        downloadNotificationHelper.buildDownloadFailedNotification(context, R.drawable.baseline_error_outline_24, null, text),
+                        R.drawable.baseline_error_outline_24,
+                        context.getString(R.string.downloads_paused_title),
+                        listOf(context.getString(R.string.download_error_youtube, reason)),
                     )
                 } else if (wasBlocked) {
                     // Lifted: a lookup got an answer again, or the user resumed (who resumes them too).
@@ -538,6 +591,7 @@ internal class DownloadUtils(
                     val id = download.request.id
                     if (id.startsWith(MERGING_DATA_TYPE.VIDEO)) return
                     states[id] = download.state
+                    if (download.state != Download.STATE_FAILED) failures -= id
                     when (download.state) {
                         Download.STATE_COMPLETED -> {
                             coroutineScope.launch {
@@ -551,6 +605,7 @@ internal class DownloadUtils(
                         }
                         Download.STATE_FAILED -> {
                             _queue.update { it.copy(failed = it.failed + 1) }
+                            failures[id] = Util.fromUtf8Bytes(download.request.data) to failureReason(id, finalException)
                             if (finalException?.isNetworkFailure() == true) failedOnNetwork += id
                             // Refused outright, not pushed back on (a bot check is recorded as a refusal too).
                             if (PlaybackRefusals.reasonFor(id) != null && PlaybackRefusals.blocked.value == null) {
@@ -612,12 +667,15 @@ internal class DownloadUtils(
 
     /**
      * Once a run, when the network the downloads may use is there: covers and lyrics of songs
-     * downloaded before they were saved, or covers the image cache has since evicted.
+     * downloaded before they were saved, or covers the image cache has since evicted. Downloaded
+     * albums' and playlists' own covers too; their pages drew them online, but the cache may not
+     * have kept them.
      */
     private fun saveMissing() {
         if (missingChecked || downloadManager.notMetRequirements != 0) return
         missingChecked = true
         coroutineScope.launch {
+            songRepository.keptCollectionCovers().forEach { saveCover(it) }
             val songs = songRepository.getDownloadedSongs().first().orEmpty()
             songs.forEach { saveCover(it.thumbnails) }
             songs.forEach { saveLyrics(it, backfill = true) }
@@ -671,6 +729,17 @@ internal class DownloadUtils(
 
     private companion object {
         const val LOOKUP_GAP_MS = 3000L
+        const val MAX_FAILED_LINES = 8
         const val REFUSED_DOWNLOADS = "refused_downloads"
     }
 }
+
+/** The download resolver found no stream URL for [videoId]: YouTube answered, but with nothing to download. */
+private class NoStreamException(
+    videoId: String,
+) : java.io.IOException("Failed to resolve stream URL for $videoId")
+
+/** Downloads are paused because YouTube pushed back on the IP ([PlaybackRefusals.blocked]), with what it said. */
+private class PushedBackException(
+    val reason: String,
+) : java.io.IOException("YouTube pushed back: $reason")

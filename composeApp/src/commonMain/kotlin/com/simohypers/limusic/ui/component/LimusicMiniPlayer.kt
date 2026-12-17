@@ -63,6 +63,7 @@ import com.simohypers.limusic.ui.icon.PlayArrow
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.SkipNext
 import com.simohypers.limusic.ui.screen.player.ArtworkSeekAction
+import com.simohypers.limusic.ui.screen.player.artworkPageKey
 import com.simohypers.limusic.ui.screen.player.computeSeekAction
 import com.simohypers.limusic.ui.screen.player.deriveOrderIndex
 import com.simohypers.limusic.ui.theme.typo
@@ -301,7 +302,7 @@ fun LimusicMiniPlayer(
                 state = pagerState,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 userScrollEnabled = control.repeatState !is RepeatState.One && queue.size >= 2,
-                key = { index -> "mini_${queue.getOrNull(index)?.videoId.orEmpty()}_$index" },
+                key = { index -> artworkPageKey("mini", queue, index) },
             ) { page ->
                 if (page == currentOrderIndex || queue.isEmpty()) {
                     MiniPlayerTrack(

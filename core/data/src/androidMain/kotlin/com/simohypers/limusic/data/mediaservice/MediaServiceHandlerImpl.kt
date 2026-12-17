@@ -3,6 +3,7 @@ package com.simohypers.limusic.data.mediaservice
 import com.simohypers.limusic.domain.mediaservice.queue.twinPositionMs
 import com.simohypers.limusic.domain.mediaservice.queue.switchVersion
 import com.simohypers.limusic.domain.mediaservice.queue.learnTwin
+import com.simohypers.limusic.domain.mediaservice.Listen
 import com.simohypers.limusic.domain.mediaservice.WatchTime
 import kotlin.math.roundToInt
 import android.annotation.SuppressLint
@@ -12,7 +13,6 @@ import android.content.Context
 import android.os.SystemClock
 import android.content.Intent
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import com.simohypers.limusic.common.Config.ALBUM_CLICK
 import com.simohypers.limusic.common.Config.PLAYLIST_CLICK
 import com.simohypers.limusic.common.Config.RADIO_CLICK
@@ -119,6 +119,7 @@ import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -235,19 +236,12 @@ internal class MediaServiceHandlerImpl(
 
     // List of Specific variables
 
-    private var loudnessEnhancer: LoudnessEnhancer? = null
-    private var secondLoudnessEnhancer: LoudnessEnhancer? = null
-
     private var skipSilent = false
-
-    private var normalizeVolume = false
 
     /** Written by the equalizer-type collector; read on the player's thread by [shouldOpenOrCloseEqualizerIntent]. */
     @Volatile
     private var systemEqualizerSelected = false
 
-
-    private var volumeNormalizationJob: Job? = null
 
     private var sleepTimerJob: Job? = null
 
@@ -272,6 +266,7 @@ internal class MediaServiceHandlerImpl(
 
     /** The play being heard, for its watch time. */
     private var watch: WatchTime? = null
+    private var listen: Listen? = null
     private var registerJob: Job? = null
 
     private var progressJob: Job? = null
@@ -351,7 +346,6 @@ internal class MediaServiceHandlerImpl(
         progressJob = Job()
         bufferedJob = Job()
         sleepTimerJob = Job()
-        volumeNormalizationJob = Job()
         updateNotificationJob = Job()
         toggleLikeJob = Job()
         loadJob = Job()
@@ -400,8 +394,6 @@ internal class MediaServiceHandlerImpl(
                     }
                 }
         }
-        normalizeVolume =
-            runBlocking { dataStoreManager.normalizeVolume.first() == TRUE }
         _nowPlaying.value = player.currentMediaItem
         if (runBlocking { dataStoreManager.saveStateOfPlayback.first() } == TRUE) {
             Logger.d(TAG, "SaveStateOfPlayback TRUE")
@@ -528,6 +520,9 @@ internal class MediaServiceHandlerImpl(
             )
         }
         _format.value = null
+        // The outgoing song's row stops feeding the state now: the new row is shown before the
+        // writes below, and any write to the old row after that would put it back on screen.
+        songEntityJob?.cancel()
         getDataOfNowPlayingTrackStateJob?.cancel()
         getDataOfNowPlayingTrackStateJob =
             coroutineScope.launch {
@@ -542,6 +537,9 @@ internal class MediaServiceHandlerImpl(
                         Logger.d(TAG, "getDataOfNowPlayingState before: $thumbUrl")
                         thumbUrl = Regex("=w\\d+-h\\d+").replace(thumbUrl, "=w544-h544")
                         Logger.d(TAG, "getDataOfNowPlayingState: $thumbUrl")
+                        // Before the bookkeeping writes below, which held the player's screen on the
+                        // previous track (or version) for half a second.
+                        _nowPlayingState.update { it.copy(songEntity = songEntity.copy(thumbnails = thumbUrl)) }
                         if (songEntity.thumbnails != thumbUrl) {
                             songRepository.updateThumbnailsSongEntity(thumbUrl, songEntity.videoId).singleOrNull()?.let {
                                 Logger.d(TAG, "getDataOfNowPlayingState: Updated thumbs $it")
@@ -562,14 +560,6 @@ internal class MediaServiceHandlerImpl(
                             Logger.d(TAG, "getDataOfNowPlayingState: $it")
                         }
                         songRepository.updateListenCount(songEntity.videoId)
-                        _nowPlayingState.update {
-                            it.copy(
-                                songEntity =
-                                    songEntity.copy(
-                                        thumbnails = thumbUrl,
-                                    ),
-                            )
-                        }
                         reportTrack(songEntity.copy(thumbnails = thumbUrl), restart = false)
                     } else {
                         _controlState.update { it.copy(isLiked = false) }
@@ -589,11 +579,8 @@ internal class MediaServiceHandlerImpl(
                             ?.let {
                                 Logger.d(TAG, "getDataOfNowPlayingState: $it")
                             }
-                        _nowPlayingState.update {
-                            it.copy(
-                                songEntity = songEntity,
-                            )
-                        }
+                        // After the insert, not before: the like check that this starts reads the row.
+                        _nowPlayingState.update { it.copy(songEntity = songEntity) }
                         reportTrack(songEntity, restart = false)
                     }
                 }
@@ -653,6 +640,8 @@ internal class MediaServiceHandlerImpl(
      * own, so a replay never folds into the play before it (desktop #764).
      */
     private fun newPlay(videoId: String) {
+        listen?.let { saveListen(it, it.flush()) }
+        listen = Listen(videoId)
         val now = SystemClock.elapsedRealtime()
         sendWatchTime(watch?.close(now))
         val w = WatchTime(now)
@@ -669,6 +658,17 @@ internal class MediaServiceHandlerImpl(
                 // Still this play: the ping can take long enough for the next one to have started.
                 if (status in 200..299 && watch === w) ping.watchtimeUrl?.let { w.arm(it, ping.cpn) }
             }
+    }
+
+    /** Writes [secs] heard to [l]'s row in the listening log, when a call on it returned some. */
+    private fun saveListen(
+        l: Listen,
+        secs: Long?,
+    ) {
+        val at = l.playedAt ?: return
+        secs ?: return
+        // Not a child of the scope: release cancels it, and a save already on its way must land.
+        coroutineScope.launch(NonCancellable) { songRepository.saveListen(l.videoId, at, secs) }
     }
 
     private fun sendWatchTime(report: WatchTime.Report?) {
@@ -758,6 +758,16 @@ internal class MediaServiceHandlerImpl(
                     lastTick = TimeSource.Monotonic.markNow()
                     _simpleMediaState.value = SimpleMediaState.Progress(player.currentPosition)
                     watch?.tick(player.currentPosition / 1000.0)
+                    listen?.let {
+                        val secs =
+                            it.tick(
+                                pos = player.currentPosition / 1000.0,
+                                duration = player.duration / 1000.0,
+                                wall = tickIntervalMs / 1000.0,
+                                nowSecs = System.currentTimeMillis() / 1000,
+                            )
+                        saveListen(it, secs)
+                    }
                     sinceLastPositionSaveMs += tickIntervalMs
                     if (sinceLastPositionSaveMs >= positionPersistIntervalMs) {
                         sinceLastPositionSaveMs = 0
@@ -1672,88 +1682,6 @@ internal class MediaServiceHandlerImpl(
         }
     }
 
-    override fun mayBeNormalizeVolume() {
-        runBlocking {
-            normalizeVolume = dataStoreManager.normalizeVolume.first() == TRUE
-        }
-        if (!normalizeVolume) {
-            loudnessEnhancer?.enabled = false
-            loudnessEnhancer?.release()
-            loudnessEnhancer = null
-            volumeNormalizationJob?.cancel()
-            player.volume = 1f
-            return
-        }
-
-        // Always recreate LoudnessEnhancer: CrossfadeExoPlayerAdapter creates a new ExoPlayer per
-        // track, and they share one audio session only when the system handed one out. Otherwise
-        // each has its own, and an old LoudnessEnhancer sits on a released session with no effect.
-        // Skip entirely while casting: a Cast session has no local audio session, and
-        // constructing a LoudnessEnhancer with session id 0 (AUDIO_SESSION_ID_UNSET) throws.
-        if (!_castState.value.isRemote && player.audioSessionId != PlayerConstants.AUDIO_SESSION_ID_UNSET) {
-            try {
-                loudnessEnhancer?.release()
-            } catch (_: Exception) {
-            }
-            try {
-                loudnessEnhancer = LoudnessEnhancer(player.audioSessionId)
-            } catch (e: Exception) {
-                Logger.e(TAG, "mayBeNormalizeVolume: ${e.message}")
-            }
-        }
-
-        player.currentMediaItem?.mediaId?.let { songId ->
-            val videoId =
-                if (songId.contains("Video")) {
-                    songId.removePrefix("Video")
-                } else {
-                    songId
-                }
-            volumeNormalizationJob?.cancel()
-            volumeNormalizationJob =
-                coroutineScope.launch(Dispatchers.Main) {
-                    fun Float?.toMb() = ((this ?: 0f) * 100).toInt()
-                    streamRepository
-                        .getFormatFlow(videoId)
-                        .cancellable()
-                        .distinctUntilChanged()
-                        .collectLatest { format ->
-                            if (format != null) {
-                                val loudnessMb =
-                                    format.loudnessDb.toMb().let {
-                                        if (it !in -2000..2000) {
-                                            0
-                                        } else {
-                                            it
-                                        }
-                                    }
-                                Logger.d(TAG, "Loudness: ${format.loudnessDb} db, $loudnessMb")
-                                try {
-                                    loudnessEnhancer?.setTargetGain(0f.toMb() - loudnessMb)
-                                    loudnessEnhancer?.enabled = true
-                                    Logger.d(
-                                        TAG,
-                                        "mayBeNormalizeVolume: ${loudnessEnhancer?.targetGain}",
-                                    )
-                                } catch (e: Exception) {
-                                    Logger.e(TAG, "mayBeNormalizeVolume: ${e.message}")
-                                }
-                                try {
-                                    secondLoudnessEnhancer?.setTargetGain(0f.toMb() - loudnessMb)
-                                    secondLoudnessEnhancer?.enabled = true
-                                    Logger.d(
-                                        TAG,
-                                        "mayBeNormalizeVolume: ${secondLoudnessEnhancer?.targetGain}",
-                                    )
-                                } catch (e: Exception) {
-                                    Logger.e(TAG, "mayBeNormalizeVolume: ${e.message}")
-                                }
-                            }
-                        }
-                }
-        }
-    }
-
     override fun mayBeSavePlaybackState() {
         if (runBlocking { dataStoreManager.saveStateOfPlayback.first() } == TRUE) {
             runBlocking {
@@ -1811,22 +1739,19 @@ internal class MediaServiceHandlerImpl(
             // Save state first
             mayBeSaveRecentSong(true)
             mayBeSavePlaybackState()
+            // Blocking, like the queue save above. Caught here: a failed history write must not skip
+            // the teardown below.
+            listen?.let { l ->
+                val at = l.playedAt
+                val secs = l.flush()
+                if (at != null && secs != null) {
+                    runCatching { runBlocking { songRepository.saveListen(l.videoId, at, secs) } }
+                        .onFailure { Logger.e(TAG, "final listen save failed: ${it.message}") }
+                }
+            }
 
             // Stop and release player
             player.removeListener(this)
-
-            // Release audio effects
-            try {
-                loudnessEnhancer?.enabled = false
-                loudnessEnhancer?.release()
-                loudnessEnhancer = null
-
-                secondLoudnessEnhancer?.enabled = false
-                secondLoudnessEnhancer?.release()
-                secondLoudnessEnhancer = null
-            } catch (e: Exception) {
-                Logger.e("ServiceHandler", "Error releasing audio effects ${e.message}")
-            }
 
             // Send close equalizer intent
             sendCloseEqualizerIntent()
@@ -1838,8 +1763,6 @@ internal class MediaServiceHandlerImpl(
             bufferedJob = null
             sleepTimerJob?.cancel()
             sleepTimerJob = null
-            volumeNormalizationJob?.cancel()
-            volumeNormalizationJob = null
             toggleLikeJob?.cancel()
             toggleLikeJob = null
             updateNotificationJob?.cancel()
@@ -1923,6 +1846,7 @@ internal class MediaServiceHandlerImpl(
             stopProgressUpdate()
             mayBeSaveRecentSong()
             mayBeSavePlaybackState()
+            listen?.let { saveListen(it, it.flush()) }
             // A pause or the queue's end, not a rebuffer: report what was heard.
             if (!player.playWhenReady || player.playbackState == PlayerConstants.STATE_ENDED) {
                 sendWatchTime(watch?.pause(SystemClock.elapsedRealtime()))
@@ -1945,7 +1869,6 @@ internal class MediaServiceHandlerImpl(
     ) {
         Logger.d(TAG, "Checking current state before transition ${simpleMediaState.value}")
         Logger.d(TAG, "Smooth Switching Transition Current Position: ${player.currentPosition}")
-        mayBeNormalizeVolume()
         Logger.d(TAG, "REASON onMediaItemTransition: $reason")
         Logger.d(TAG, "Media Item Transition Media Item: ${mediaItem?.metadata?.title}")
         if (mediaItem?.mediaId != _nowPlaying.value?.mediaId) {

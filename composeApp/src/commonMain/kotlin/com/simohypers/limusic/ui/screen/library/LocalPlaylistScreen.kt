@@ -1,5 +1,6 @@
 package com.simohypers.limusic.ui.screen.library
 
+import com.simohypers.limusic.data.spotify.SpotifyImport
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.PaddingValues
@@ -471,6 +472,8 @@ fun LocalPlaylistScreen(
                             modifier = Modifier.height(48.dp).pillSurface(rounded(24.dp)).padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            // Only a playlist imported from a Spotify link draws it.
+                            SpotifySourceButton(SpotifyImport.localKey(id))
                             // YouTube's suggestions, only while synced with YouTube.
                             if (shouldShowSuggestButton) {
                                 IconButton(

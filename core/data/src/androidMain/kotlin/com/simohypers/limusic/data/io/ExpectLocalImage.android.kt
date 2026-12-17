@@ -6,6 +6,8 @@ import com.simohypers.limusic.logger.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatform.getKoin
+import java.io.File
+import java.net.URI
 
 actual suspend fun readLocalImageBytes(uri: String): ByteArray? =
     withContext(Dispatchers.IO) {
@@ -16,3 +18,5 @@ actual suspend fun readLocalImageBytes(uri: String): ByteArray? =
             Logger.w("LocalImage", "Could not read $uri: ${it.message}")
         }.getOrNull()
     }
+
+actual fun localImageExists(uri: String): Boolean = !uri.startsWith("file:") || runCatching { File(URI(uri)).isFile }.getOrDefault(false)

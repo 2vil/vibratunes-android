@@ -25,6 +25,8 @@ import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.di.viewModelModule
 import com.simohypers.limusic.service.backup.AutoBackupScheduler
+import com.simohypers.limusic.service.spotify.SpotifyAutoUpdateWorker
+import com.simohypers.limusic.service.spotify.SpotifyImportService
 import com.simohypers.limusic.widget.followMediaWidget
 import com.simohypers.limusic.utils.NetworkFirstInterceptor
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +58,9 @@ class LimusicApplication :
     private val dataStoreManager: DataStoreManager by inject()
     private lateinit var autoBackupScheduler: AutoBackupScheduler
 
+    // Covers' own connections, outside Ktor's pool: the network-change reset below drops both.
+    private val imageClient by lazy { OkHttpClient() }
+
     override fun onCreate() {
         super.onCreate()
         // First, so the rest of startup reaches the App log too (Settings → Developer option).
@@ -68,6 +73,7 @@ class LimusicApplication :
             Connectivity.reconnects().collect {
                 Logger.i("Network", "Connected again or moved to another network; dropping old connections")
                 dropIdleConnections()
+                imageClient.connectionPool.evictAll()
             }
         }
         configCrashlytics(this, BuildKonfig.sentryDsn)
@@ -100,6 +106,9 @@ class LimusicApplication :
         // After WorkManager: Glance runs each widget session as a work request.
         applicationScope.launch { followMediaWidget(this@LimusicApplication, get(), get()) }
 
+        // Spotify import: its progress notification, and the playlists that follow Spotify.
+        applicationScope.launch { SpotifyImportService.follow(this@LimusicApplication, get()) }
+        SpotifyAutoUpdateWorker.schedule(this)
 
         // Initialize and start AutoBackupScheduler
         autoBackupScheduler = AutoBackupScheduler(this, dataStoreManager)
@@ -146,9 +155,7 @@ class LimusicApplication :
                     add(NetworkFirstInterceptor { imageLoader })
                     add(
                         OkHttpNetworkFetcherFactory(
-                            callFactory = {
-                                OkHttpClient()
-                            },
+                            callFactory = { imageClient },
                         ),
                     )
                 }.diskCachePolicy(CachePolicy.ENABLED)

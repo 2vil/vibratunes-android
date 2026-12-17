@@ -41,4 +41,11 @@ class DeviceLinkViewModel(
     fun unlinkThisPhone() = repository.unlinkThisPhone()
 
     fun playOn(deviceId: String?) = repository.playOn(deviceId)
+
+    val sharePrompt = repository.sharePrompt
+
+    fun setSharing(
+        deviceId: String,
+        on: Boolean,
+    ) = repository.setSharing(deviceId, on)
 }

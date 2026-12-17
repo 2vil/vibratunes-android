@@ -33,7 +33,18 @@
         <item quantity="one">%d couldn\'t download</item>
         <item quantity="other">%d couldn\'t download</item>
     </plurals>
-    <string name="downloads_blocked">Downloads paused. YouTube said: %1$s</string>
+    <string name="downloads_paused_title">Downloads paused</string>
+    <string name="download_failed_song">Couldn\'t download %1$s</string>
+    <plurals name="downloads_failed_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="download_error_youtube">YouTube said: %1$s</string>
+    <string name="download_error_network">The connection dropped</string>
+    <string name="download_error_no_stream">YouTube gave no stream for it</string>
+    <string name="download_error_http">The server answered %1$d</string>
+    <string name="download_error_storage">The phone is out of storage</string>
+    <string name="download_error_unknown">Unknown error</string>
     <string name="downloads_progress">Downloading %1$d of %2$d</string>
     <string name="downloads_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="downloads_waiting_network">Waiting for a connection</string>

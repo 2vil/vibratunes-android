@@ -1,5 +1,8 @@
 package com.simohypers.limusic
 
+import com.simohypers.limusic.data.spotify.LinkKind
+import com.simohypers.limusic.data.spotify.SpotifyReader
+import com.simohypers.limusic.ui.navigation.destination.library.SpotifyImportDestination
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -57,6 +60,7 @@ import com.simohypers.limusic.expect.currentOrientation
 import com.simohypers.limusic.ui.component.LimusicNavigationRail
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.UpdateBanner
+import com.simohypers.limusic.ui.screen.home.SharePrompt
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.navigation.destination.home.HomeDestination
@@ -173,7 +177,16 @@ fun App(
         val intent = intent ?: return@LaunchedEffect
         val data = intent.data
         Logger.d("MainActivity", "onCreate: $data")
-        if (data != null) {
+        // A Spotify link, usually shared from the Spotify app (the share text wraps it in a sentence).
+        val spotify = data?.let { SpotifyReader.parseLink(it.toString()) }
+        if (data != null && spotify != null) {
+            viewModel.setIntent(null)
+            if (spotify.first == LinkKind.PLAYLIST) {
+                navController.navigate(SpotifyImportDestination(link = data.toString()))
+            } else {
+                viewModel.openSpotifyLink(data.toString()) { navController.navigate(it) }
+            }
+        } else if (data != null) {
             if (data.scheme == "vibratunes" && data.host == "notification") {
                 viewModel.setIntent(null)
                 navController.navigate(
@@ -573,6 +586,8 @@ fun App(
                         delay(Updater.INTERVAL)
                     }
                 }
+
+                SharePrompt()
 
                 // The fade and the pause are the whole ending; this only resets the timer to off.
                 LaunchedEffect(sleepTimerState.isDone) {

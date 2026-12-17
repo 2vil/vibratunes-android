@@ -1,5 +1,7 @@
 package com.simohypers.limusic.domain.repository
 
+import com.simohypers.limusic.domain.data.entities.ListenTime
+import com.simohypers.limusic.domain.data.entities.SongPlays
 import com.simohypers.limusic.domain.data.entities.QueueEntity
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
@@ -55,6 +57,9 @@ interface SongRepository {
     /** Every song a downloaded playlist, album or local playlist holds. */
     suspend fun keptVideoIds(): Set<String>
 
+    /** The web cover of every downloaded playlist, album and local playlist. */
+    suspend fun keptCollectionCovers(): List<String>
+
     fun downloadCount(videoIds: List<String>): Flow<DownloadCount>
 
     fun downloadedVideoIds(): Flow<Set<String>>
@@ -102,6 +107,19 @@ interface SongRepository {
     ): Flow<Int>
 
     suspend fun updateListenCount(videoId: String)
+
+    /** Writes a play to the listening log: its first write, or more seconds heard. */
+    suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+    )
+
+    /** Every play's time, for the stats page; follows new plays. */
+    fun listenTimes(): Flow<List<ListenTime>>
+
+    /** Each song's plays from [since] (unix secs) on, for the stats page. */
+    suspend fun getSongPlaysSince(since: Long): List<SongPlays>
 
     suspend fun resetTotalPlayTime(videoId: String)
 

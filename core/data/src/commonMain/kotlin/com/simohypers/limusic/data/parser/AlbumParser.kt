@@ -71,15 +71,18 @@ internal fun parseAlbumData(data: AlbumPage): AlbumBrowse {
         tracks = songs,
         type = data.kind ?: "Album",
         year = data.album.year.toString(),
-        otherVersion =
-            data.otherVersion.map {
-                ResultAlbum(
-                    browseId = it.browseId,
-                    isExplicit = it.explicit,
-                    thumbnails = listOf(Thumbnail(800, it.thumbnail, 800)),
-                    title = it.title,
-                    year = data.album.year.toString(),
-                )
+        shelves =
+            data.shelves.map { (title, albums) ->
+                title to
+                    albums.map {
+                        ResultAlbum(
+                            browseId = it.browseId,
+                            isExplicit = it.explicit,
+                            thumbnails = listOf(Thumbnail(800, it.thumbnail, 800)),
+                            title = it.title,
+                            year = it.year?.toString() ?: "",
+                        )
+                    }
             },
         inLibrary = data.inLibrary,
         artistThumbnail = data.artistThumbnail,

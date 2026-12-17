@@ -75,7 +75,6 @@ import com.simohypers.limusic.ui.component.GridLibraryPlaylist
 import com.simohypers.limusic.ui.component.LibrarySectionHeader
 import com.simohypers.limusic.ui.component.LibraryTilingBox
 import com.simohypers.limusic.ui.component.LimusicTabTopBar
-import com.simohypers.limusic.ui.component.ListenTogetherIconButton
 import com.simohypers.limusic.ui.component.NewPlaylistSheet
 import com.simohypers.limusic.ui.component.PlaylistShelf
 import com.simohypers.limusic.ui.component.RecentlyAddedList
@@ -87,6 +86,7 @@ import com.simohypers.limusic.ui.icon.Add
 import com.simohypers.limusic.ui.icon.DownloadForOffline
 import com.simohypers.limusic.ui.icon.GridView
 import com.simohypers.limusic.ui.icon.History
+import com.simohypers.limusic.ui.icon.Insights
 import com.simohypers.limusic.ui.icon.Notifications
 import com.simohypers.limusic.ui.icon.Podcasts
 import com.simohypers.limusic.ui.icon.QueueMusic
@@ -96,10 +96,11 @@ import com.simohypers.limusic.ui.icon.LibraryMusic
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.Search
 import com.simohypers.limusic.ui.icon.Sync
-import com.simohypers.limusic.ui.navigation.destination.home.ListenTogetherDestination
 import com.simohypers.limusic.ui.navigation.destination.home.NotificationDestination
 import com.simohypers.limusic.ui.navigation.destination.home.RecentlySongsDestination
 import com.simohypers.limusic.ui.navigation.destination.library.LibrarySearchDestination
+import com.simohypers.limusic.ui.navigation.destination.library.SpotifyImportDestination
+import com.simohypers.limusic.ui.navigation.destination.library.StatsDestination
 import com.simohypers.limusic.viewModel.LibraryViewModel
 import com.simohypers.limusic.viewModel.SharedViewModel
 import dev.chrisbanes.haze.HazeInput
@@ -430,6 +431,10 @@ fun LibraryScreen(
             signedIn = loggedIn,
             onYouTube = onYouTube,
             onDismiss = { showAddSheet = false },
+            onImportSpotify = {
+                showAddSheet = false
+                navController.navigate(SpotifyImportDestination())
+            },
             onCreate = { title, toYouTube, onResult ->
                 sharedViewModel.createPlaylist(title, toYouTube) { created ->
                     onResult(created != null)
@@ -497,7 +502,10 @@ fun LibraryScreen(
                     )
                 }
             }
-            ListenTogetherIconButton { navController.navigate(ListenTogetherDestination) }
+            // Listening stats; Listen Together lives on Home.
+            RippleIconButton(imageVector = LimusicIcons.Insights, tint = MaterialTheme.colorScheme.onBackground) {
+                navController.navigate(StatsDestination)
+            }
         }
         if (lockedChip == null) {
             Row(

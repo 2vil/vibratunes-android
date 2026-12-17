@@ -38,6 +38,9 @@ actual fun MediaPlayerView(
 actual fun rememberVideoAspectRatio(playerName: String): Float? = com.simohypers.limusic.media3.ui.rememberVideoAspectRatio(playerName)
 
 @Composable
+actual fun rememberHasPicture(playerName: String): Boolean = com.simohypers.limusic.media3.ui.rememberHasPicture(playerName)
+
+@Composable
 actual fun MediaPlayerViewWithSubtitle(
     modifier: Modifier,
     playerName: String,

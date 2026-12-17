@@ -47,7 +47,7 @@ import limusic.composeapp.generated.resources.added_to_queue
 import limusic.composeapp.generated.resources.added_to_youtube_playlist
 import limusic.composeapp.generated.resources.delete_song_from_playlist
 import limusic.composeapp.generated.resources.downloading
-import limusic.composeapp.generated.resources.playback_refused
+import com.simohypers.limusic.utils.ComposeResUtils
 import limusic.composeapp.generated.resources.songs_refused
 import limusic.composeapp.generated.resources.error
 import limusic.composeapp.generated.resources.error_occurred
@@ -288,7 +288,7 @@ class NowPlayingBottomSheetViewModel(
                             when {
                                 refused.isEmpty() -> getString(Res.string.downloading)
                                 // No reason for a refusal remembered from an earlier run.
-                                else -> PlaybackRefusals.reasonFor(id)?.let { getString(Res.string.playback_refused, it) }
+                                else -> PlaybackRefusals.reasonFor(id)?.let { ComposeResUtils.getResString(ComposeResUtils.StringType.PLAYBACK_REFUSED, it) }
                                     ?: getPluralString(Res.plurals.songs_refused, 1, 1)
                             },
                         )
