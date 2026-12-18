@@ -491,6 +491,7 @@ fun SettingScreen(
     val videoDownloadQuality by viewModel.videoDownloadQuality.collectAsStateWithLifecycle()
     val keepYoutubePlaylistOffline by viewModel.keepYouTubePlaylistOffline.collectAsStateWithLifecycle()
     val combineLocalAndYouTubeLiked by viewModel.combineLocalAndYouTubeLiked.collectAsStateWithLifecycle()
+    val mirrorOn by deviceLink.mirrorDownloads.collectAsStateWithLifecycle()
     val playVideo by remember { viewModel.playVideoInsteadOfAudio.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val radioAudioOnly by remember { viewModel.radioAudioOnly.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val videoQuality by viewModel.videoQuality.collectAsStateWithLifecycle()
@@ -616,7 +617,6 @@ fun SettingScreen(
                 when (section) {
                     null -> {
                         val account by koinInject<YouTubeAccounts>().active.collectAsStateWithLifecycle()
-                        val mirrorOn by deviceLink.mirrorDownloads.collectAsStateWithLifecycle()
                         SettingGroup(title = null) {
                             // Signed out, the way in: Home's header has no avatar to tap then.
                             SettingItem(
@@ -639,8 +639,8 @@ fun SettingScreen(
                                 onClick = { showYouTubeAccountDialog = true },
                             )
                         }
-                        // Settings is the profile/hub too: listening history and the download
-                        // mirror live here alongside the account card.
+                        // Settings is the profile/hub too: listening history lives here next to
+                        // the account card.
                         SettingGroup(title = null) {
                             SettingItem(
                                 title = stringResource(Res.string.listening_history),
@@ -649,13 +649,6 @@ fun SettingScreen(
                                 leading = { Icon(LimusicIcons.History, contentDescription = null) },
                                 navigates = true,
                                 onClick = { navController.navigate(RecentlySongsDestination) },
-                            )
-                            SettingItem(
-                                title = stringResource(Res.string.mirror_downloads),
-                                subtitle = stringResource(Res.string.mirror_downloads_hint),
-                                smallSubtitle = true,
-                                leading = { Icon(LimusicIcons.DownloadForOffline, contentDescription = null) },
-                                switch = (mirrorOn to { deviceLink.setMirrorDownloads(it) }),
                             )
                         }
                         SettingGroup(title = null) {
@@ -1531,6 +1524,12 @@ fun SettingScreen(
                                 subtitle = stringResource(Res.string.download_liked_description),
                                 smallSubtitle = true,
                                 switch = (downloadLiked to { viewModel.setDownloadLiked(it) }),
+                            )
+                            SettingItem(
+                                title = stringResource(Res.string.mirror_downloads),
+                                subtitle = stringResource(Res.string.mirror_downloads_hint),
+                                smallSubtitle = true,
+                                switch = (mirrorOn to { deviceLink.setMirrorDownloads(it) }),
                             )
                         }
                         if (getPlatform() == Platform.Android) {
