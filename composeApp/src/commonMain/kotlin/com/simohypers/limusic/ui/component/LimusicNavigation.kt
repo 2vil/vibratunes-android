@@ -2,25 +2,26 @@ package com.simohypers.limusic.ui.component
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
@@ -62,56 +63,47 @@ fun NavController.navigateToTab(destination: Any) =
     }
 
 /**
- * The bottom tabs, the user's [tabs] in their order. The tab you are in is the last tab on the back
- * stack, so it stays lit on the album or artist pages opened from it. Tapping it there goes back to
- * the tab's root; tapping it on the root calls [onReselect] (scroll to top or refresh). [compact] is
- * the "Compact navigation bar" setting: icons only, centred in a 56dp bar. Off, the bar keeps
- * Material's own 80dp and labels.
+ * The bottom tabs as an M3 Expressive floating toolbar (Material3's [HorizontalFloatingToolbar]):
+ * a pill-shaped strip floating above the bottom edge with the app's shadow, its tabs as icon
+ * buttons (filled tonal pill on the tab you are in) instead of the old 80dp labelled bottom
+ * navigation bar.
+ *
+ * The lit tab is the one on the back stack, so it stays lit on album or artist pages opened from
+ * it; tapping it on its root calls [onReselect] (scroll to top or refresh), tapping it elsewhere
+ * goes back to that tab's root.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LimusicNavigationBar(
+fun LimusicFloatingToolbar(
     navController: NavController,
     tabs: List<BottomNavScreen>,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
     onReselect: (KClass<*>) -> Unit = {},
 ) {
     val (currentTab, onTabClick) = rememberTabClicks(navController, tabs, onReselect)
-    Column(modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        NavigationBar(
-            // NavigationBar pads itself by the system inset, so its height has to include it.
-            modifier =
-                if (compact) {
-                    Modifier.height(CompactBarHeight + NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding())
-                } else {
-                    Modifier
-                },
-            containerColor = MaterialTheme.colorScheme.background,
-            tonalElevation = 0.dp,
+    val labels = tabs.map { stringResource(it.title) }
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         ) {
             tabs.forEachIndexed { index, tab ->
-                val selected = index == currentTab
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onTabClick(index) },
-                    // Without its label the icon names the tab, for screen readers.
-                    icon = { Icon(tab.icon, contentDescription = if (compact) stringResource(tab.title) else null) },
-                    label =
-                        if (compact) {
-                            null
-                        } else {
-                            { Text(stringResource(tab.title), style = typo().bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        },
-                    colors =
-                        NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                )
+                if (index == currentTab) {
+                    FilledTonalIconButton(onClick = { onTabClick(index) }) {
+                        Icon(tab.icon, contentDescription = labels[index])
+                    }
+                } else {
+                    IconButton(onClick = { onTabClick(index) }) {
+                        Icon(tab.icon, contentDescription = labels[index])
+                    }
+                }
             }
         }
     }
@@ -150,7 +142,7 @@ private fun rememberTabClicks(
 
 /**
  * The bottom tabs stood on their side, for wide windows (a phone in landscape): the same [tabs] in
- * the same order, lit and tapped the same way as [LimusicNavigationBar].
+ * the same order, lit and tapped the same way as [LimusicFloatingToolbar].
  */
 @Composable
 fun LimusicNavigationRail(
@@ -195,10 +187,6 @@ fun LimusicNavigationRail(
         Spacer(Modifier.height(32.dp))
     }
 }
-
-// Each item holds itself at M3's 80dp unless the bar caps it. With no label, 56dp centres the
-// icon and its 32dp indicator with 12dp either side.
-private val CompactBarHeight = 56.dp
 
 /**
  * The top bar Home and Library share: the title on the left, the tab's own [actions] on the right. Draws below the status bar and nothing behind itself, so the screen decides the ground.

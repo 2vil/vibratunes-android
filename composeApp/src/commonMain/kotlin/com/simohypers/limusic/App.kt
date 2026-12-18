@@ -76,7 +76,7 @@ import com.simohypers.limusic.ui.navigation.destination.list.PlaylistDestination
 import com.simohypers.limusic.ui.navigation.destination.player.FullscreenDestination
 import com.simohypers.limusic.ui.navigation.graph.AppNavigationGraph
 import com.simohypers.limusic.ui.component.LimusicMiniPlayer
-import com.simohypers.limusic.ui.component.LimusicNavigationBar
+import com.simohypers.limusic.ui.component.LimusicFloatingToolbar
 import com.simohypers.limusic.ui.component.BottomNavScreen
 import com.simohypers.limusic.ui.component.navigateToTab
 import com.simohypers.limusic.ui.screen.player.NowPlayingScreen
@@ -131,7 +131,6 @@ fun App(
     val artworkColors by viewModel.artworkColors.collectAsStateWithLifecycle()
     val flatProgressBar by viewModel.flatProgressBar.collectAsStateWithLifecycle()
     val uiScale by viewModel.uiScale.collectAsStateWithLifecycle()
-    val compactNavBar by viewModel.compactNavBar.collectAsStateWithLifecycle()
     val artworkColor =
         rememberArtworkColor(
             url = nowPlayingData?.songEntity?.thumbnails ?: nowPlayingData?.mediaItem?.metadata?.artworkUri,
@@ -427,7 +426,7 @@ fun App(
                                     modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp),
                                 )
                             }
-                            LimusicNavigationBar(navController = navController, tabs = activeBottomTabs, compact = compactNavBar) { klass ->
+                            LimusicFloatingToolbar(navController = navController, tabs = activeBottomTabs) { klass ->
                                 viewModel.reloadDestination(klass)
                             }
                         }

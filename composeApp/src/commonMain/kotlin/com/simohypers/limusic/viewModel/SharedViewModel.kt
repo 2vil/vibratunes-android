@@ -1386,13 +1386,6 @@ class SharedViewModel(
         viewModelScope.launch { dataStoreManager.putString(FLAT_PROGRESS_BAR, if (on) TRUE else "") }
     }
 
-    // Off by default: the 56dp tab bar is a taste, not a fix, so existing users keep Material's 80dp.
-    val compactNavBar: StateFlow<Boolean> = dataStoreManager.getString(COMPACT_NAV_BAR).map { it == TRUE }.stateInStored()
-
-    fun setCompactNavBar(on: Boolean) {
-        viewModelScope.launch { dataStoreManager.putString(COMPACT_NAV_BAR, if (on) TRUE else "") }
-    }
-
     /** The tab bar's tabs as `BottomNavScreen` keys in order, "" until the user first picks. */
     val bottomBarTabs: StateFlow<String> = dataStoreManager.getString(BOTTOM_BAR_TABS).map { it.orEmpty() }.stateInStored()
 
@@ -1592,5 +1585,4 @@ private const val NEW_PLAYLIST_WHERE = "new_playlist_where"
 private const val ARTWORK_COLOR = "artwork_color"
 private const val FLAT_PROGRESS_BAR = "flat_progress_bar"
 private const val UI_SCALE = "ui_scale"
-private const val COMPACT_NAV_BAR = "compact_nav_bar"
 private const val BOTTOM_BAR_TABS = "bottom_bar_tabs"

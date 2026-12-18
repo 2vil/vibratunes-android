@@ -147,8 +147,6 @@ import limusic.composeapp.generated.resources.appearance_tint_palette
 import limusic.composeapp.generated.resources.appearance_your_fonts
 import limusic.composeapp.generated.resources.artwork_colors
 import limusic.composeapp.generated.resources.artwork_colors_description
-import limusic.composeapp.generated.resources.compact_nav_bar
-import limusic.composeapp.generated.resources.compact_nav_bar_info
 import limusic.composeapp.generated.resources.nav_bar_tabs
 import limusic.composeapp.generated.resources.nav_bar_tabs_info
 import limusic.composeapp.generated.resources.custom_color
@@ -189,7 +187,6 @@ fun AppearanceSettings(
     val look by sharedViewModel.appearance.collectAsStateWithLifecycle()
     val themeMode by sharedViewModel.themeMode.collectAsStateWithLifecycle()
     val artworkColors by sharedViewModel.artworkColors.collectAsStateWithLifecycle()
-    val compactNavBar by sharedViewModel.compactNavBar.collectAsStateWithLifecycle()
     val deviceLink = koinInject<DeviceLinkRepository>()
     val linked = deviceLink.link.collectAsStateWithLifecycle().value.paired
     val matchTheme by deviceLink.matchTheme.collectAsStateWithLifecycle()
@@ -336,12 +333,6 @@ fun AppearanceSettings(
                     onUp = { sharedViewModel.setUiScale(zoomLevels[zoomIndex + 1]) },
                 )
             },
-        )
-        SettingItem(
-            title = stringResource(Res.string.compact_nav_bar),
-            subtitle = stringResource(Res.string.compact_nav_bar_info),
-            smallSubtitle = true,
-            switch = (compactNavBar to { sharedViewModel.setCompactNavBar(it) }),
         )
         SettingItem(
             title = stringResource(Res.string.nav_bar_tabs),
