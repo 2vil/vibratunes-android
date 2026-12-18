@@ -4,6 +4,7 @@ import com.simohypers.limusic.domain.data.model.listentogether.DeviceLink
 import com.simohypers.limusic.domain.data.model.listentogether.LinkedDevice
 import com.simohypers.limusic.domain.data.model.listentogether.LinkRemote
 import com.simohypers.limusic.domain.data.model.listentogether.PairResult
+import com.simohypers.limusic.domain.data.entities.SongEntity
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -54,4 +55,12 @@ interface DeviceLinkRepository {
     val matchTheme: StateFlow<Boolean>
 
     fun setMatchTheme(on: Boolean)
+
+    /** Mirror downloads: downloads started here also start on linked devices, and the other way round. */
+    val mirrorDownloads: StateFlow<Boolean>
+
+    fun setMirrorDownloads(on: Boolean)
+
+    /** A download started by the user here; mirrored to other linked devices when [mirrorDownloads] is on. */
+    suspend fun shareDownloads(songs: List<SongEntity>)
 }

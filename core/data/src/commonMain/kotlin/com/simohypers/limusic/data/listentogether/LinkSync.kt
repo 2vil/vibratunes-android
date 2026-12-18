@@ -2,6 +2,7 @@ package com.simohypers.limusic.data.listentogether
 
 import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.domain.data.entities.SearchHistory
+import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.listentogether.DeviceLinkSession
 import com.simohypers.limusic.listentogether.LinkConnection
@@ -51,6 +52,8 @@ internal class LinkSync(
     private val dataStore: DataStoreManager,
     private val local: LocalDataSource,
     private val scope: CoroutineScope,
+    /** Queues songs mirrored from another device locally; the lambda resolves lazily (Koin). */
+    private val download: suspend (List<SongEntity>) -> Unit,
 ) {
     @Serializable
     private data class Peer(
@@ -58,6 +61,8 @@ internal class LinkSync(
         val share: Boolean? = null,
         /** The newest play (unix secs) received from this device. */
         @SerialName("plays_since") val playsSince: Long = 0,
+        /** The newest mirror-download event id received from this device. */
+        @SerialName("downloads_since") val downloadsSince: Long = 0,
     )
 
     /** What an online device said in its last hello. */
@@ -87,6 +92,97 @@ internal class LinkSync(
 
     val matchTheme: StateFlow<Boolean> =
         dataStore.getString(KEY_MATCH_THEME).map { it == TRUE }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Mirror downloads: user-started downloads are also queued on linked devices (and theirs here). */
+    val mirror: StateFlow<Boolean> =
+        dataStore.getString(KEY_MIRROR_DOWNLOADS).map { it == "true" }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    private val mirrorLock = Mutex()
+
+    private suspend fun mirrorNow(): Boolean = dataStore.getString(KEY_MIRROR_DOWNLOADS).first() == "true"
+
+    fun setMirrorDownloads(on: Boolean) {
+        scope.launch {
+            dataStore.putString(KEY_MIRROR_DOWNLOADS, if (on) "true" else "false")
+            // Hello online devices so both directions exchange anything logged while one was
+            // closed (a pending download catches up here or there right away).
+            online().forEach { runCatching { hello(it, reply = true) } }
+        }
+    }
+
+    /**
+     * Record a user-started download in the persistent mirror log (so a device that was closed
+     * catches up on its next hello) and push it to every linked device online now. Receiving never
+     * echoes back: the receiver queues locally with mirror=false.
+     */
+    suspend fun shareDownloads(songs: List<SongEntity>) {
+        if (songs.isEmpty() || !mirrorNow()) return
+        val entries = recordDownloads(songs)
+        if (entries.isEmpty()) return
+        val targets = online()
+        if (targets.isEmpty()) return
+        entries.chunked(MIRROR_PAGE).forEach { chunk ->
+            val msg =
+                buildJsonObject {
+                    put("kind", "sync_download")
+                    put("seq", chunk.last().first)
+                    put("songs", JsonArray(chunk.map { it.second }))
+                }
+            for (to in targets) session.sync(to, msg)
+        }
+    }
+
+    /** Append [songs] to the persisted log and return `(seq, wire)` for each. */
+    private suspend fun recordDownloads(songs: List<SongEntity>): List<Pair<Long, JsonObject>> =
+        mirrorLock.withLock {
+            var seq = dataStore.getString(KEY_MIRROR_SEQ).first()?.toLongOrNull() ?: 0L
+            val existing = parseMirrorLog(dataStore.getString(KEY_MIRROR_LOG).first())
+            val added = mutableListOf<Pair<Long, JsonObject>>()
+            for (song in songs.distinctBy { it.videoId }) {
+                val wire = runCatching { song.toDownloadWire() }.getOrNull() ?: continue
+                seq += 1
+                added += seq to wire
+            }
+            if (added.isEmpty()) return@withLock emptyList()
+            val rows =
+                existing +
+                    added.map { (at, song) ->
+                        buildJsonObject {
+                            put("seq", at)
+                            put("song", song)
+                        }
+                    }
+            val trimmed = rows.takeLast(MIRROR_LOG_MAX)
+            dataStore.putString(KEY_MIRROR_LOG, JsonArray(trimmed).toString())
+            dataStore.putString(KEY_MIRROR_SEQ, seq.toString())
+            added
+        }
+
+    private fun parseMirrorLog(raw: String?): List<JsonObject> =
+        raw
+            ?.let { runCatching { json.parseToJsonElement(it) as? JsonArray }.getOrNull() }
+            ?.mapNotNull { it as? JsonObject }
+            .orEmpty()
+
+    /** Send logged mirror events newer than [since] to [to], 100 songs per message. */
+    private suspend fun sendDownloads(to: String, since: Long) {
+        val log = parseMirrorLog(dataStore.getString(KEY_MIRROR_LOG).first())
+        val pending = log.filter { (it.str("seq")?.toLongOrNull() ?: 0L) > since }
+        if (pending.isEmpty()) return
+        pending.chunked(MIRROR_PAGE).forEach { chunk ->
+            val seq = chunk.maxOf { it.str("seq")?.toLongOrNull() ?: 0L }
+            val wire = chunk.mapNotNull { it["song"] as? JsonObject }
+            if (wire.isEmpty()) return@forEach
+            session.sync(
+                to,
+                buildJsonObject {
+                    put("kind", "sync_download")
+                    put("seq", seq)
+                    put("songs", JsonArray(wire))
+                },
+            )
+        }
+    }
 
     private val heard = MutableStateFlow<Map<String, Heard>>(emptyMap())
 
@@ -182,6 +278,8 @@ internal class LinkSync(
                 put("searches", p?.share == true)
                 put("theme", matchNow())
                 put("plays_since", p?.playsSince ?: 0L)
+                put("downloads", mirrorNow())
+                put("downloads_since", p?.downloadsSince ?: 0L)
             },
         )
     }
@@ -201,11 +299,15 @@ internal class LinkSync(
                 if (sharing && h.history) sendPlays(from, a.long("plays_since"))
                 if (sharing && h.searches) sendSearches(from)
                 if (h.theme) sendTheme(from)
+                // Mirror downloads (both toggles on): send our log from the cursor the other
+                // device says it last received, so a closed device catches up on opening.
+                if (mirrorNow() && a.bool("downloads")) sendDownloads(from, a.long("downloads_since"))
             }
             "sync_pull" -> if (sharing && heard.value[from]?.history == true) sendPlays(from, a.long("plays_since"))
             "sync_plays" -> if (sharing) receivePlays(from, a)
             "sync_searches" -> if (sharing) receiveSearches(a)
             "sync_theme" -> if (matchNow()) receiveTheme(a)
+            "sync_download" -> if (mirrorNow()) receiveDownloads(from, a)
         }
     }
 
@@ -254,6 +356,14 @@ internal class LinkSync(
                 },
             )
         }
+    }
+
+    /** Download mirror: queue the sender's songs on this phone when mirror is on here too. */
+    private suspend fun receiveDownloads(from: String, a: JsonObject) {
+        val songs = (a["songs"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toDownloadSong() }
+        if (songs.isNotEmpty()) download(songs)
+        val seq = a.long("seq")
+        if (seq > 0) update(from) { it.copy(downloadsSince = maxOf(it.downloadsSince, seq)) }
     }
 
     // ---- Searches ----
@@ -359,6 +469,11 @@ internal class LinkSync(
         private const val KEY_PEERS = "link_sync_peers"
         const val KEY_MATCH_THEME = "link_match_theme"
         private const val KEY_THEME_AT = "appearance_at"
+        private const val KEY_MIRROR_DOWNLOADS = "mirror_downloads"
+        private const val KEY_MIRROR_LOG = "mirror_download_log"
+        private const val KEY_MIRROR_SEQ = "mirror_download_seq"
+        private const val MIRROR_PAGE = 100
+        private const val MIRROR_LOG_MAX = 500
 
         /** Appearance.KEY in the app module. */
         private const val KEY_APPEARANCE = "appearance"

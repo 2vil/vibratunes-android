@@ -14,7 +14,7 @@ interface DownloadHandler {
      * Queues the songs that are neither downloaded nor in flight, as one batch. Returns the ids it
      * left out because YouTube refused them (this run, or a download in an earlier one).
      */
-    suspend fun downloadTracks(songs: List<SongEntity>): List<String>
+    suspend fun downloadTracks(songs: List<SongEntity>, mirror: Boolean = true): List<String>
 
     fun removeDownload(videoId: String)
 

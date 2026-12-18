@@ -169,6 +169,7 @@ private val mediaServiceModule =
                 songRepository = get(),
                 lyricsCanvasRepository = get(),
                 proxy = provideProxy(get()),
+                deviceLink = { get() },
             )
         }
 

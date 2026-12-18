@@ -4,6 +4,7 @@ import com.simohypers.limusic.domain.data.entities.ListenEntity
 import com.simohypers.limusic.domain.data.entities.ListenRow
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.extension.epochMillisToLocalDateTime
+import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.utils.MusicVideoType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -104,6 +105,66 @@ internal fun JsonElement.toPlay(): Pair<ListenEntity, SongEntity>? {
             // A song first met through another device's play is "last played" then, not now.
             inLibrary = epochMillisToLocalDateTime(playedAt * 1000),
         )
+}
+
+// ---- Downloads (mirror mode) ----------------------------------------------------------------
+
+/** A song as the linked devices' download mirror carries it: the same song shape as plays. */
+internal fun SongEntity.toDownloadWire(): JsonObject =
+    buildJsonObject {
+        put("id", videoId)
+        put("title", title)
+        put(
+            "artists",
+            buildJsonArray {
+                artistName.orEmpty().forEachIndexed { i, name ->
+                    add(
+                        buildJsonObject {
+                            put("name", name)
+                            artistId?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                        },
+                    )
+                }
+            },
+        )
+        albumName?.takeIf { it.isNotBlank() }?.let { name ->
+            put(
+                "album",
+                buildJsonObject {
+                    put("name", name)
+                    albumId?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                },
+            )
+        }
+        put("duration_s", durationSeconds)
+        thumbnails?.let { put("thumbnail", it) }
+        put("video", MusicVideoType.isVideoSong(videoType))
+    }
+
+/** A song from a mirrored download; null without a usable YouTube id. */
+internal fun JsonObject.toDownloadSong(): SongEntity? {
+    val id = str("id")?.takeIf { it.isNotBlank() && !it.startsWith("LOCAL:") } ?: return null
+    val artists = array("artists").mapNotNull { it as? JsonObject }
+    val album = this["album"] as? JsonObject
+    val secs = long("duration_s").toInt()
+    return SongEntity(
+        videoId = id,
+        albumId = album?.str("id"),
+        albumName = album?.str("name"),
+        artistId = artists.map { it.str("id").orEmpty() },
+        artistName = artists.map { it.str("name").orEmpty() },
+        duration = "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}",
+        durationSeconds = secs,
+        isAvailable = true,
+        isExplicit = false,
+        likeStatus = "",
+        thumbnails = str("thumbnail"),
+        title = str("title").orEmpty(),
+        videoType = if (bool("video")) "MUSIC_VIDEO_TYPE_OMV" else "MUSIC_VIDEO_TYPE_ATV",
+        category = null,
+        resultType = null,
+        inLibrary = now(),
+    )
 }
 
 // ---- Searches -------------------------------------------------------------------------------

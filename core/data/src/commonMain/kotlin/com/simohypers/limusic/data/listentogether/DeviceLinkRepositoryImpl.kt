@@ -1,5 +1,6 @@
 package com.simohypers.limusic.data.listentogether
 
+import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.model.listentogether.DeviceLink
 import com.simohypers.limusic.domain.data.model.listentogether.LinkConnection as DomainConnection
 import com.simohypers.limusic.domain.data.model.listentogether.LinkQueue
@@ -114,6 +115,12 @@ internal class DeviceLinkRepositoryImpl(
     override val matchTheme: StateFlow<Boolean> = sync.matchTheme
 
     override fun setMatchTheme(on: Boolean) = sync.setMatchTheme(on)
+
+    override val mirrorDownloads: StateFlow<Boolean> = sync.mirror
+
+    override fun setMirrorDownloads(on: Boolean) = sync.setMirrorDownloads(on)
+
+    override suspend fun shareDownloads(songs: List<SongEntity>) = sync.shareDownloads(songs)
 
     init {
         scope.launch {

@@ -10,6 +10,7 @@ import com.simohypers.limusic.data.listentogether.ListenTogetherPrefs
 import com.simohypers.limusic.data.listentogether.ListenTogetherRepositoryImpl
 import com.simohypers.limusic.data.listentogether.elapsedRealtime
 import com.simohypers.limusic.domain.repository.DeviceLinkRepository
+import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
 import com.simohypers.limusic.domain.repository.ListenTogetherRepository
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +83,9 @@ val listenTogetherModule =
                 dataStore = get(),
                 local = get(),
                 scope = get<CoroutineScope>(named(Config.SERVICE_SCOPE)),
+                // Resolved lazily: DownloadUtils takes DeviceLinkRepository, so injecting it eagerly
+                // here would close a Koin cycle.
+                download = { songs -> get<DownloadHandler>().downloadTracks(songs, mirror = false) },
             ).also { it.start() }
         }
         single<DeviceLinkRepository> {

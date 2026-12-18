@@ -41,6 +41,7 @@ import com.simohypers.limusic.media3.service.mediasourcefactory.isNetworkFailure
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
+import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import com.simohypers.limusic.domain.repository.LyricsCanvasRepository
 import com.simohypers.limusic.domain.repository.SongRepository
 import com.simohypers.limusic.domain.repository.StreamRepository
@@ -83,6 +84,7 @@ internal class DownloadUtils(
     private val lyricsCanvasRepository: LyricsCanvasRepository,
     databaseProvider: DatabaseProvider,
     proxy: Proxy?,
+    private val deviceLink: () -> DeviceLinkRepository,
 ) : DownloadHandler {
     private val coroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val mainScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -222,7 +224,7 @@ internal class DownloadUtils(
      * the song, and playback streams it next to the downloaded audio on a working network and plays
      * the audio alone otherwise (MergingMediaSourceFactory.isVideoUnreachable).
      */
-    override suspend fun downloadTracks(songs: List<SongEntity>): List<String> {
+    override suspend fun downloadTracks(songs: List<SongEntity>, mirror: Boolean): List<String> {
         if (songs.isEmpty()) return emptyList()
         // A download's state lives on its song row, and a playlist page may not have saved every one.
         songRepository.insertSongs(songs)
@@ -251,6 +253,14 @@ internal class DownloadUtils(
             withContext(Dispatchers.Main) { requests.forEach(downloadManager::addDownload) }
             // Added straight to the manager; the service only has to be up to keep them going in the background.
             DownloadService.start(context, MusicDownloadService::class.java)
+            if (mirror) {
+                // Mirror mode: the linked devices start the same downloads; failures here must
+                // never affect the local queue.
+                coroutineScope.launch {
+                    runCatching { deviceLink().shareDownloads(fetched) }
+                        .onFailure { Logger.w("Download", "mirroring ${fetched.size} download(s) failed: ${it.message}") }
+                }
+            }
         }
         return refused.map { it.videoId }
     }
