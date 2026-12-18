@@ -38,8 +38,15 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.simohypers.limusic.extension.greyScale
 import com.simohypers.limusic.ui.icon.LimusicIcons
-import com.simohypers.limusic.ui.icon.Settings
 import com.simohypers.limusic.ui.navigation.destination.home.SettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.home.AppLogDestination
+import com.simohypers.limusic.ui.navigation.destination.home.WhatsNewDestination
+import com.simohypers.limusic.ui.navigation.destination.home.CreditDestination
+import com.simohypers.limusic.ui.navigation.destination.home.LyricsSourcesDestination
+import com.simohypers.limusic.ui.navigation.destination.home.NavigationSettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.home.LastfmSettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.home.DiscordSettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.home.DevicesSettingsDestination
 import com.simohypers.limusic.ui.navigation.destination.home.SettingsSectionDestination
 import com.simohypers.limusic.ui.theme.typo
 import kotlin.reflect.KClass
@@ -86,12 +93,6 @@ fun LimusicFloatingToolbar(
 ) {
     val (currentTab, onTabClick) = rememberTabClicks(navController, tabs, onReselect)
     val labels = tabs.map { stringResource(it.title) }
-    val settingsLabel = stringResource(Res.string.settings)
-    val backStack by navController.currentBackStack.collectAsState()
-    val inSettings =
-        backStack.lastOrNull()?.destination?.let {
-            it.hasRoute(SettingsDestination::class) || it.hasRoute(SettingsSectionDestination::class)
-        } == true
     Box(
         modifier =
             modifier
@@ -105,7 +106,7 @@ fun LimusicFloatingToolbar(
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         ) {
             tabs.forEachIndexed { index, tab ->
-                if (index == currentTab && !inSettings) {
+                if (index == currentTab) {
                     FilledTonalIconButton(onClick = { onTabClick(index) }) {
                         Icon(tab.icon, contentDescription = labels[index])
                     }
@@ -115,20 +116,22 @@ fun LimusicFloatingToolbar(
                     }
                 }
             }
-            // Settings lives here now instead of the Home top bar: the floating toolbar is the
-            // app's only permanent chrome.
-            if (inSettings) {
-                FilledTonalIconButton(onClick = { navController.navigate(SettingsDestination) }) {
-                    Icon(LimusicIcons.Settings, contentDescription = settingsLabel)
-                }
-            } else {
-                IconButton(onClick = { navController.navigate(SettingsDestination) }) {
-                    Icon(LimusicIcons.Settings, contentDescription = settingsLabel)
-                }
-            }
         }
     }
 }
+
+/** Destinations that belong to the Settings tab's stack. */
+private fun NavDestination.isInSettingsStack(): Boolean =
+    hasRoute(SettingsDestination::class) ||
+        hasRoute(SettingsSectionDestination::class) ||
+        hasRoute(DevicesSettingsDestination::class) ||
+        hasRoute(DiscordSettingsDestination::class) ||
+        hasRoute(LastfmSettingsDestination::class) ||
+        hasRoute(NavigationSettingsDestination::class) ||
+        hasRoute(LyricsSourcesDestination::class) ||
+        hasRoute(CreditDestination::class) ||
+        hasRoute(WhatsNewDestination::class) ||
+        hasRoute(AppLogDestination::class)
 
 /**
  * The lit tab in [tabs] (-1 for none) and what tapping the tab at an index does. The tab you are in
@@ -143,10 +146,14 @@ private fun rememberTabClicks(
 ): Pair<Int, (Int) -> Unit> {
     val backStack by navController.currentBackStack.collectAsState()
     val tabEntry = backStack.indexOfLast { limusicTabIndex(it.destination, tabs) >= 0 }
-    val stackTab = backStack.getOrNull(tabEntry)?.destination?.let { limusicTabIndex(it, tabs) } ?: -1
-    // Settings and the pages opened from it belong to no tab, so none is lit there.
-    val inSettings = backStack.indexOfLast { it.destination.hasRoute(SettingsDestination::class) } > tabEntry
-    val currentTab = if (inSettings) -1 else stackTab
+    var stackTab = backStack.getOrNull(tabEntry)?.destination?.let { limusicTabIndex(it, tabs) } ?: -1
+    // Settings is a tab like the others: its whole stack (sections, devices, credits...) lights
+    // it, and tapping it there pops back to the settings root.
+    val settingsIndex = tabs.indexOfFirst { it is BottomNavScreen.Settings }
+    if (stackTab == -1 && settingsIndex >= 0 && backStack.any { it.destination.isInSettingsStack() }) {
+        stackTab = settingsIndex
+    }
+    val currentTab = stackTab
     val onTabRoot = backStack.lastOrNull()?.destination?.let { limusicTabIndex(it, tabs) } == currentTab
     return currentTab to { index ->
         val tab = tabs[index]

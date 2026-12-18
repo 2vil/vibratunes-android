@@ -11,8 +11,10 @@ import com.simohypers.limusic.ui.icon.PeopleAlt
 import com.simohypers.limusic.ui.icon.Podcasts
 import com.simohypers.limusic.ui.icon.QueueMusic
 import com.simohypers.limusic.ui.icon.Search
+import com.simohypers.limusic.ui.icon.Settings
 import com.simohypers.limusic.ui.icon.Sensors
 import com.simohypers.limusic.ui.navigation.destination.home.HomeDestination
+import com.simohypers.limusic.ui.navigation.destination.home.SettingsDestination
 import com.simohypers.limusic.ui.navigation.destination.library.AlbumsDestination
 import com.simohypers.limusic.ui.navigation.destination.library.ArtistsDestination
 import com.simohypers.limusic.ui.navigation.destination.library.DownloadsDestination
@@ -34,6 +36,7 @@ import limusic.composeapp.generated.resources.mix
 import limusic.composeapp.generated.resources.playlists
 import limusic.composeapp.generated.resources.podcasts
 import limusic.composeapp.generated.resources.search
+import limusic.composeapp.generated.resources.settings
 import limusic.composeapp.generated.resources.songs
 import org.jetbrains.compose.resources.StringResource
 
@@ -75,26 +78,44 @@ sealed class BottomNavScreen(
 
     data object Podcasts : BottomNavScreen("podcasts", 10, PodcastsDestination, Res.string.podcasts, LimusicIcons.Podcasts)
 
+    // Settings joined the bar as a first-class tab (from its old spot in Home's top bar):
+    // removable like every other tab, and the bar follows it when removed.
+    data object Settings : BottomNavScreen("settings", 11, SettingsDestination, Res.string.settings, LimusicIcons.Settings)
+
     companion object {
         /** More than five and the labels no longer fit a phone's width. */
         const val MAX_TABS = 5
 
         // Lazy: touching Home first starts this class's init, and an eager list would catch Home
         // before it exists and hold a null.
-        val allTabs by lazy { listOf(Home, Search, Library, LikedSongs, MixForYou, Playlists, Albums, Artists, Songs, Downloads, Podcasts) }
+        val allTabs by lazy { listOf(Home, Search, Library, LikedSongs, MixForYou, Playlists, Albums, Artists, Songs, Downloads, Podcasts, Settings) }
 
-        private val defaultTabs by lazy { listOf(Home, Search, Library) }
+        private val defaultTabs by lazy { listOf(Home, Search, Library, Settings) }
 
         /**
          * The saved tabs in their order; nothing saved means the default three. Home is always
          * there, since the app opens on it.
          */
+        private const val TABS_VERSION = "v2:"
+
         fun parseTabs(saved: String): List<BottomNavScreen> {
             if (saved.isBlank()) return defaultTabs
-            val tabs = saved.split(",").mapNotNull { key -> allTabs.find { it.key == key.trim() } }.distinct()
-            return (if (Home in tabs) tabs else listOf(Home) + tabs).take(MAX_TABS)
+            val versioned = saved.startsWith(TABS_VERSION)
+            val body = if (versioned) saved.removePrefix(TABS_VERSION) else saved
+            var tabs = body.split(",").mapNotNull { key -> allTabs.find { it.key == key.trim() } }.distinct()
+            if (Home !in tabs) tabs = listOf(Home) + tabs
+            // Settings became a tab after the first saved lists existed, so an unversioned list
+            // missing it could not have removed it on purpose: make room for it once instead of
+            // stranding existing users without a way into Settings. Versioned lists are taken as
+            // they are, so Settings stays a normal removable tab after that.
+            if (!versioned && Settings !in tabs) {
+                if (tabs.size >= MAX_TABS) tabs = tabs.take(MAX_TABS - 1)
+                tabs = tabs + Settings
+            }
+            return tabs.take(MAX_TABS)
         }
 
-        fun serializeTabs(tabs: List<BottomNavScreen>): String = tabs.joinToString(",") { it.key }
+        fun serializeTabs(tabs: List<BottomNavScreen>): String =
+            TABS_VERSION + tabs.joinToString(",") { it.key }
     }
 }
