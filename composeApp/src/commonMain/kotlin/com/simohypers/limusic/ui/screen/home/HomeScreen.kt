@@ -688,9 +688,8 @@ fun HomeTopAppBar(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                // 80dp, not M3's 64dp: the greeting row sat tight under the status bar compared
-                // to other apps; the extra height is air above and below the 44dp avatar.
-                .height(80.dp)
+                // Same 72dp as the Library, Search and Settings bars, with room around the avatar.
+                .height(72.dp)
                 .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -701,7 +700,7 @@ fun HomeTopAppBar(
         }
         Text(
             text = if (firstName != null) "$daypart, $firstName" else daypart,
-            style = typo().headlineLarge,
+            style = typo().titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

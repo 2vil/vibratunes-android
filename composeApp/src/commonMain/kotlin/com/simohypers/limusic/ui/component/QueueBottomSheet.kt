@@ -250,7 +250,7 @@ internal fun QueueTopBar(
             Icon(LimusicIcons.KeyboardArrowDown, contentDescription = null, tint = colors.content)
         }
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Res.string.queue), style = typo().titleMedium, color = colors.content)
+            Text(stringResource(Res.string.queue), style = typo().titleLarge, color = colors.content)
             val summary = queueSummary(queueData?.data?.playlistName?.ifBlank { null }, view.leftCount, view.leftSecs)
             if (summary.isNotEmpty()) {
                 Text(summary, style = typo().bodySmall, color = colors.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)

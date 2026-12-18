@@ -209,14 +209,14 @@ internal fun HeroTopBar(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .height(64.dp)
+                .height(72.dp)
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RippleIconButton(LimusicIcons.ArrowBackIosNew, Modifier.size(32.dp), true, MaterialTheme.colorScheme.onSurface, onClick = onBack)
             Text(
                 title,
-                style = typo().titleMedium,
+                style = typo().titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

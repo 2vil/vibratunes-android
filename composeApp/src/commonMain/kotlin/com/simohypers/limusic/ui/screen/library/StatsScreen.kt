@@ -199,7 +199,7 @@ fun StatsScreen(
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 5.dp),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(72.dp).padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RippleIconButton(LimusicIcons.ArrowBackIosNew, Modifier.size(32.dp), true, MaterialTheme.colorScheme.onSurface) {
@@ -207,7 +207,7 @@ fun StatsScreen(
             }
             Text(
                 stringResource(Res.string.stats_title),
-                style = typo().titleMedium,
+                style = typo().titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )

@@ -187,7 +187,7 @@ fun RecentlySongsScreen(
                         }
                         Text(
                             historyTitle,
-                            style = typo().titleMedium,
+                            style = typo().titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.weight(1f).padding(start = 8.dp),
                         )
