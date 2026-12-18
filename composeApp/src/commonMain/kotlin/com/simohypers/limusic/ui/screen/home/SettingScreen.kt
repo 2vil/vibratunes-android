@@ -1995,7 +1995,7 @@ fun SettingScreen(
                                 title = stringResource(Res.string.author),
                                 value = stringResource(Res.string.developer_name),
                                 onClick = {
-                                    uriHandler.openUri("https://github.com/SimoHypers")
+                                    uriHandler.openUri("https://github.com/2vil")
                                 },
                             )
                         }

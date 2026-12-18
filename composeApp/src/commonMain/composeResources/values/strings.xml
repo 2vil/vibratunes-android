@@ -739,10 +739,10 @@
     <string name="download_location_message">In a folder, each download is an audio file other apps can play too. Songs already downloaded move to the new place.</string>
     <string name="download_location_moving">%1$d to move</string>
     <string name="settings_about_hint">Version, credits, app log</string>
-    <string name="developer_name" translatable="false">SimoHypers</string>
+    <string name="developer_name" translatable="false">2vil</string>
     <string name="credit_license">Vibratunes comes with no warranty. You may share and change it under the GNU General Public License v3.</string>
     <string name="view_license">View license</string>
-    <string name="copyright_limusic" translatable="false">©%1$s SimoHypers</string>
+    <string name="copyright_limusic" translatable="false">©%1$s 2vil</string>
     <string name="ltd_alone_hint">Nobody else yet. Share the code above to fill the room.</string>
     <string name="ltd_approve">Let in</string>
     <string name="ltd_connecting">Connecting…</string>

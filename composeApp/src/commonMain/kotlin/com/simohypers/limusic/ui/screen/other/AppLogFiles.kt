@@ -347,4 +347,4 @@ internal fun bugFormUrl(): String {
     return "$NEW_ISSUE?template=bug_report.yml&version=${enc(VersionManager.getVersionName())}&phone=${enc(deviceSummary())}"
 }
 
-internal const val FEATURE_FORM_URL = "https://github.com/SimoHypers/limusic-android/discussions/new?category=ideas"
+internal const val FEATURE_FORM_URL = "https://github.com/2vil/vibratunes-android/discussions/new?category=ideas"
