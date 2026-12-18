@@ -394,7 +394,8 @@ interface DatabaseDao {
         videoId: String,
     ): Int
 
-    @Query("SELECT * FROM song WHERE totalPlayTime > 1 ORDER BY totalPlayTime DESC LIMIT 50")
+    /** The whole ranking: every song listened to at least once, most played first. */
+    @Query("SELECT * FROM song WHERE totalPlayTime > 0 ORDER BY totalPlayTime DESC, title COLLATE NOCASE ASC")
     fun getMostPlayedSongs(): Flow<List<SongEntity>>
 
     // Your library cards: a count and the newest artwork per collection, as Flows so a like, a

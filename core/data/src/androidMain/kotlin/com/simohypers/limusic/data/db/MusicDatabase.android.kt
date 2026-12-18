@@ -134,6 +134,21 @@ actual fun getDatabaseBuilder(converters: Converters) : RoomDatabase.Builder<Mus
                             "    WHERE playlistId = OLD.playlistId AND position > OLD.position;\n" +
                             "END;",
                     )
+                    // Reconcile the cached play count with the listening log: plays synced from a
+                    // linked device before saveListens started refreshing totalPlayTime must rank
+                    // in Most played too. One grouped pass via a temp table keeps this cheap.
+                    connection.execSQL("DROP TABLE IF EXISTS temp._play_counts")
+                    connection.execSQL(
+                        "CREATE TEMP TABLE _play_counts(videoId TEXT PRIMARY KEY, plays INTEGER NOT NULL)",
+                    )
+                    connection.execSQL(
+                        "INSERT INTO temp._play_counts SELECT videoId, COUNT(*) FROM listens GROUP BY videoId",
+                    )
+                    connection.execSQL(
+                        "UPDATE song SET totalPlayTime = COALESCE((SELECT plays FROM temp._play_counts p WHERE p.videoId = song.videoId), 0) " +
+                            "WHERE totalPlayTime != COALESCE((SELECT plays FROM temp._play_counts p WHERE p.videoId = song.videoId), 0)",
+                    )
+                    connection.execSQL("DROP TABLE temp._play_counts")
                 }
             },
         )

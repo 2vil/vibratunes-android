@@ -1056,8 +1056,8 @@
     <string name="empty_liked_hint">Appuyez sur le cœur d'un morceau et il apparaîtra ici.</string>
     <string name="empty_downloads_title">Rien de téléchargé pour l'instant</string>
     <string name="empty_downloads_hint">Appuyez sur le bouton de téléchargement d'un morceau, d'une playlist ou d'un album pour le conserver sur ce téléphone.</string>
-    <string name="empty_most_played_title">Aucun morceau écouté deux fois pour l'instant</string>
-    <string name="empty_most_played_hint">Les morceaux que vous écoutez plus d'une fois apparaissent ici, classés par nombre d'écoutes.</string>
+    <string name="empty_most_played_title">Aucun morceau écouté pour l'instant</string>
+    <string name="empty_most_played_hint">Les morceaux que vous écoutez apparaissent ici, classés par nombre d'écoutes.</string>
     <string name="empty_artist_liked_title">Aucun morceau aimé de cet artiste</string>
     <string name="empty_artist_liked_hint">Les morceaux de cet artiste que vous aimez apparaissent ici.</string>
     <string name="empty_followed_title">Aucun artiste suivi</string>

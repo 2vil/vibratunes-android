@@ -1069,8 +1069,8 @@
     <string name="empty_liked_hint">Tap the heart on a song and it lands here.</string>
     <string name="empty_downloads_title">Nothing downloaded yet</string>
     <string name="empty_downloads_hint">Tap the download button on a song, playlist or album to keep it on this phone.</string>
-    <string name="empty_most_played_title">Nothing played twice yet</string>
-    <string name="empty_most_played_hint">Songs you play more than once show up here, ranked by plays.</string>
+    <string name="empty_most_played_title">Nothing played yet</string>
+    <string name="empty_most_played_hint">Songs you listen to show up here, ranked by plays.</string>
     <string name="empty_artist_liked_title">No liked songs by this artist</string>
     <string name="empty_artist_liked_hint">Songs of theirs you like show up here.</string>
     <string name="empty_followed_title">No followed artists</string>
