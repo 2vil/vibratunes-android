@@ -37,11 +37,15 @@ import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.simohypers.limusic.extension.greyScale
+import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Settings
 import com.simohypers.limusic.ui.navigation.destination.home.SettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.home.SettingsSectionDestination
 import com.simohypers.limusic.ui.theme.typo
 import kotlin.reflect.KClass
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.mono
+import limusic.composeapp.generated.resources.settings
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -82,6 +86,12 @@ fun LimusicFloatingToolbar(
 ) {
     val (currentTab, onTabClick) = rememberTabClicks(navController, tabs, onReselect)
     val labels = tabs.map { stringResource(it.title) }
+    val settingsLabel = stringResource(Res.string.settings)
+    val backStack by navController.currentBackStack.collectAsState()
+    val inSettings =
+        backStack.lastOrNull()?.destination?.let {
+            it.hasRoute(SettingsDestination::class) || it.hasRoute(SettingsSectionDestination::class)
+        } == true
     Box(
         modifier =
             modifier
@@ -95,7 +105,7 @@ fun LimusicFloatingToolbar(
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         ) {
             tabs.forEachIndexed { index, tab ->
-                if (index == currentTab) {
+                if (index == currentTab && !inSettings) {
                     FilledTonalIconButton(onClick = { onTabClick(index) }) {
                         Icon(tab.icon, contentDescription = labels[index])
                     }
@@ -103,6 +113,17 @@ fun LimusicFloatingToolbar(
                     IconButton(onClick = { onTabClick(index) }) {
                         Icon(tab.icon, contentDescription = labels[index])
                     }
+                }
+            }
+            // Settings lives here now instead of the Home top bar: the floating toolbar is the
+            // app's only permanent chrome.
+            if (inSettings) {
+                FilledTonalIconButton(onClick = { navController.navigate(SettingsDestination) }) {
+                    Icon(LimusicIcons.Settings, contentDescription = settingsLabel)
+                }
+            } else {
+                IconButton(onClick = { navController.navigate(SettingsDestination) }) {
+                    Icon(LimusicIcons.Settings, contentDescription = settingsLabel)
                 }
             }
         }

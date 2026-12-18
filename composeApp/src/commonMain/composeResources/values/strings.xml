@@ -1305,4 +1305,7 @@
     <string name="spotify_import_error_not_found">Couldn't find that on YouTube Music.</string>
     <string name="spotify_import_error_signed_out">Your YouTube Music sign-in expired. Sign in again and try again.</string>
     <string name="spotify_import_error_cooldown">YouTube Music asked Limusic to slow down, so imports are paused until %1$s. Everything found so far is saved.</string>
+    <string name="listening_history_hint">Recently played songs, including plays synced from linked devices.</string>
+    <string name="mirror_downloads">Mirror downloads</string>
+    <string name="mirror_downloads_hint">A download started here also starts on linked devices while both apps are open. Turn it on there too.</string>
 </resources>

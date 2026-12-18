@@ -546,7 +546,6 @@ fun HomeScreen(
                         account = accountInfo,
                         onAvatarClick = { showAccounts = true },
                         onListenTogether = { navController.navigate(ListenTogetherDestination) },
-                        onSettings = { navController.navigate(SettingsDestination) },
                     )
                 }
                 AnimatedVisibility(
@@ -671,7 +670,6 @@ fun HomeTopAppBar(
     account: Pair<String?, String?>?,
     onAvatarClick: () -> Unit,
     onListenTogether: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     // Fixed at first composition, as on desktop: a greeting that flips mid-session is uncanny.
     val hour = remember { now().time.hour }
@@ -708,8 +706,6 @@ fun HomeTopAppBar(
             modifier = Modifier.weight(1f),
         )
         ListenTogetherIconButton(onListenTogether)
-        // Out in the bar, not only behind the avatar: nothing says a profile picture opens a menu.
-        RippleIconButton(imageVector = LimusicIcons.Settings, tint = MaterialTheme.colorScheme.onBackground, onClick = onSettings)
     }
 }
 

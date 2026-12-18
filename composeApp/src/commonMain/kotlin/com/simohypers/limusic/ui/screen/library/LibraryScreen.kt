@@ -153,7 +153,6 @@ fun LibraryScreen(
     val libraryOverview by viewModel.libraryOverview.collectAsStateWithLifecycle()
     val unsyncedCount by viewModel.unsyncedCount.collectAsStateWithLifecycle()
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
-    val newReleases by viewModel.newReleases.collectAsStateWithLifecycle()
     // Each time Library shows, so coming back from New releases clears the dot.
     LaunchedEffect(Unit) { viewModel.checkNewReleases() }
 
@@ -479,28 +478,8 @@ fun LibraryScreen(
             RippleIconButton(imageVector = LimusicIcons.Search, tint = MaterialTheme.colorScheme.onBackground) {
                 navController.navigate(LibrarySearchDestination(initialFilter = currentFilter.toStringValue()))
             }
-            RippleIconButton(imageVector = LimusicIcons.Add, tint = MaterialTheme.colorScheme.onBackground) {
-                showAddSheet = true
-            }
             RippleIconButton(imageVector = LimusicIcons.History, tint = MaterialTheme.colorScheme.onBackground) {
                 navController.navigate(RecentlySongsDestination)
-            }
-            // New releases from the artists you follow; moved here from Home, next to where they live.
-            Box {
-                RippleIconButton(imageVector = LimusicIcons.Notifications, tint = MaterialTheme.colorScheme.onBackground) {
-                    navController.navigate(NotificationDestination)
-                }
-                // Releases found since New releases was last opened.
-                if (newReleases) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 10.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
             }
             // Listening stats; Listen Together lives on Home.
             RippleIconButton(imageVector = LimusicIcons.Insights, tint = MaterialTheme.colorScheme.onBackground) {

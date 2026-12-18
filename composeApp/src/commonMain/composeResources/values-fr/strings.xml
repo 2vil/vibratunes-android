@@ -1311,4 +1311,7 @@
     <string name="lyrics_about_boidu">La base Better Lyrics. Mot à mot, pour les titres déjà consultés.</string>
     <string name="devices_scan_qr">Scanner le QR code</string>
     <string name="devices_scan_hint">Visez le QR code affiché sur votre ordinateur avec l'appareil photo</string>
+    <string name="listening_history_hint">Les morceaux écoutés récemment, y compris les écoutes synchronisées depuis vos appareils liés.</string>
+    <string name="mirror_downloads">Miroir des téléchargements</string>
+    <string name="mirror_downloads_hint">Un téléchargement lancé ici démarre aussi sur les appareils liés quand les deux applications sont ouvertes. Activez-le aussi là-bas.</string>
 </resources>

@@ -115,6 +115,7 @@ import com.simohypers.limusic.ui.component.SettingItem
 import com.simohypers.limusic.ui.icon.ArrowBackIosNew
 import com.simohypers.limusic.ui.icon.DownloadForOffline
 import com.simohypers.limusic.ui.icon.Error
+import com.simohypers.limusic.ui.icon.History
 import com.simohypers.limusic.ui.icon.Info
 import com.simohypers.limusic.ui.icon.Lyrics
 import com.simohypers.limusic.ui.icon.PeopleAlt
@@ -125,6 +126,7 @@ import com.simohypers.limusic.ui.icon.Smartphone
 import com.simohypers.limusic.ui.icon.Sync
 import com.simohypers.limusic.ui.navigation.destination.home.AppLogDestination
 import com.simohypers.limusic.ui.navigation.destination.home.CreditDestination
+import com.simohypers.limusic.ui.navigation.destination.home.RecentlySongsDestination
 import com.simohypers.limusic.ui.navigation.destination.home.WhatsNewDestination
 import com.simohypers.limusic.ui.navigation.destination.home.DiscordSettingsDestination
 import com.simohypers.limusic.ui.navigation.destination.home.LyricsSourcesDestination
@@ -153,6 +155,7 @@ import com.simohypers.limusic.viewModel.SettingsViewModel
 import com.simohypers.limusic.viewModel.audioFilesFolderName
 import com.simohypers.limusic.viewModel.SharedViewModel
 import com.simohypers.limusic.viewModel.YouTubeAccounts
+import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
@@ -281,6 +284,9 @@ import limusic.composeapp.generated.resources.language
 import limusic.composeapp.generated.resources.last_backup
 import limusic.composeapp.generated.resources.limit_player_cache
 import limusic.composeapp.generated.resources.listening_history
+import limusic.composeapp.generated.resources.listening_history_hint
+import limusic.composeapp.generated.resources.mirror_downloads
+import limusic.composeapp.generated.resources.mirror_downloads_hint
 import limusic.composeapp.generated.resources.lyrics
 import limusic.composeapp.generated.resources.lyrics_offset
 import limusic.composeapp.generated.resources.lyrics_offset_invalid
@@ -413,6 +419,7 @@ fun SettingScreen(
     section: SettingsSection? = null,
     viewModel: SettingsViewModel = koinViewModel(),
     sharedViewModel: SharedViewModel = koinInject(),
+    deviceLink: DeviceLinkRepository = koinInject(),
 ) {
     val platformContext = LocalPlatformContext.current
     val localDensity = LocalDensity.current
@@ -609,6 +616,7 @@ fun SettingScreen(
                 when (section) {
                     null -> {
                         val account by koinInject<YouTubeAccounts>().active.collectAsStateWithLifecycle()
+                        val mirrorOn by deviceLink.mirrorDownloads.collectAsStateWithLifecycle()
                         SettingGroup(title = null) {
                             // Signed out, the way in: Home's header has no avatar to tap then.
                             SettingItem(
@@ -629,6 +637,25 @@ fun SettingScreen(
                                 },
                                 navigates = true,
                                 onClick = { showYouTubeAccountDialog = true },
+                            )
+                        }
+                        // Settings is the profile/hub too: listening history and the download
+                        // mirror live here alongside the account card.
+                        SettingGroup(title = null) {
+                            SettingItem(
+                                title = stringResource(Res.string.listening_history),
+                                subtitle = stringResource(Res.string.listening_history_hint),
+                                smallSubtitle = true,
+                                leading = { Icon(LimusicIcons.History, contentDescription = null) },
+                                navigates = true,
+                                onClick = { navController.navigate(RecentlySongsDestination) },
+                            )
+                            SettingItem(
+                                title = stringResource(Res.string.mirror_downloads),
+                                subtitle = stringResource(Res.string.mirror_downloads_hint),
+                                smallSubtitle = true,
+                                leading = { Icon(LimusicIcons.DownloadForOffline, contentDescription = null) },
+                                switch = (mirrorOn to { deviceLink.setMirrorDownloads(it) }),
                             )
                         }
                         SettingGroup(title = null) {
