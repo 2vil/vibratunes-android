@@ -980,6 +980,8 @@
     <string name="devices_share">Share history and searches</string>
     <string name="devices_share_hint">Works when it's on for both devices. Your plays and recent searches then go both ways while both apps are open.</string>
     <string name="devices_share_off_there">Off on %1$s. Turn it on there too.</string>
+    <string name="devices_share_unanswered">You haven\'t answered yet — turn it on to exchange history and searches with this device.</string>
+    <string name="devices_share_both_ways">Sharing both ways: plays and searches sync while both apps are open.</string>
     <string name="devices_share_title">Share with %1$s?</string>
     <string name="devices_share_message">Your listening history and recent searches will be shared between this phone and %1$s while both apps are open, so stats count both. Only say yes for your own devices. You can change it later in Devices.</string>
     <string name="devices_share_not_now">Not now</string>

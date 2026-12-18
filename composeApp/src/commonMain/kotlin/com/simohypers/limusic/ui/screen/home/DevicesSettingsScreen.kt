@@ -101,6 +101,8 @@ import androidx.compose.ui.semantics.Role
 import limusic.composeapp.generated.resources.devices_share
 import limusic.composeapp.generated.resources.devices_share_hint
 import limusic.composeapp.generated.resources.devices_share_off_there
+import limusic.composeapp.generated.resources.devices_share_both_ways
+import limusic.composeapp.generated.resources.devices_share_unanswered
 import androidx.compose.material3.TextButton
 import com.simohypers.limusic.domain.repository.DeviceLinkRepository
 import limusic.composeapp.generated.resources.devices_share_title
@@ -191,6 +193,23 @@ fun DevicesSettingsScreen(
                             stringResource(Res.string.devices_share_off_there, device.name),
                             style = typo().bodySmall,
                             color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    // Unanswered is not refused: say so, or the off switch reads as a decision
+                    // already made and history silently never syncs.
+                    if (live?.sharing == null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(Res.string.devices_share_unanswered),
+                            style = typo().bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else if (sharing && live?.sharedBack == true) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(Res.string.devices_share_both_ways),
+                            style = typo().bodySmall,
+                            color = colors.subtitle,
                         )
                     }
                 }

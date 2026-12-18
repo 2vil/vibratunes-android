@@ -968,6 +968,8 @@
     <string name="devices_share">Partager l'historique et les recherches</string>
     <string name="devices_share_hint">Fonctionne lorsque l'option est activée sur les deux appareils. Vos écoutes et recherches récentes circulent alors dans les deux sens tant que les deux applications sont ouvertes.</string>
     <string name="devices_share_off_there">Désactivé sur %1$s. Activez-le là-bas également.</string>
+    <string name="devices_share_unanswered">Vous n\'avez pas encore répondu — activez-le pour échanger historique et recherches avec cet appareil.</string>
+    <string name="devices_share_both_ways">Partage actif dans les deux sens : écoutes et recherches se synchronisent quand les deux applications sont ouvertes.</string>
     <string name="devices_share_title">Partager avec %1$s ?</string>
     <string name="devices_share_message">Votre historique d'écoute et vos recherches récentes seront partagés entre ce téléphone et %1$s tant que les deux applications sont ouvertes, afin que les statistiques comptabilisent les deux. Répondez oui uniquement pour vos propres appareils. Vous pourrez modifier ce choix plus tard dans Appareils.</string>
     <string name="devices_share_not_now">Pas maintenant</string>
