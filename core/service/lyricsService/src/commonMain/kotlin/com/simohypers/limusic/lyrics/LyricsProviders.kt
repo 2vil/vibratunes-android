@@ -346,10 +346,10 @@ class LyricsProviders {
         const val LRCRED = "https://lrc.red"
 
         // LRCLIB asks integrations to say who they are; the others get the same.
-        const val USER_AGENT = "Limusic Android (https://github.com/SimoHypers/limusic)"
+        const val USER_AGENT = "Vibratunes Android (https://github.com/2vil/vibratunes-android)"
 
         // Lrc.Red's terms want the app, a link and a contact address.
-        const val LRCRED_UA = "Limusic Android (https://github.com/SimoHypers/limusic; contact@limusic.app)"
+        const val LRCRED_UA = "Vibratunes Android (https://github.com/2vil/vibratunes-android; contact@limusic.app)"
     }
 }
 

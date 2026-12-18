@@ -269,7 +269,7 @@ class LimusicLyrics(
         private const val GET_TIMEOUT_MS = 2_000L
         private const val FIELD_MAX_BYTES = 300
         private const val NOTE_MAX_BYTES = 300
-        private const val USER_AGENT = "Limusic Android (https://github.com/SimoHypers/limusic)"
+        private const val USER_AGENT = "Vibratunes Android (https://github.com/2vil/vibratunes-android)"
         private val json = Json { ignoreUnknownKeys = true }
 
         /** A song the service can know: exactly 11 of `[A-Za-z0-9_-]`, as its paths take them. */

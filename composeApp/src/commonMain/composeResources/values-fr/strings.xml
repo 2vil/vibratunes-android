@@ -729,7 +729,7 @@
     <string name="download_location_message">Dans un dossier, chaque téléchargement est un fichier audio que d'autres applications peuvent également lire. Les morceaux déjà téléchargés sont déplacés vers le nouvel emplacement.</string>
     <string name="download_location_moving">%1$d à déplacer</string>
     <string name="settings_about_hint">Version, crédits, journal de l'application</string>
-    <string name="credit_license">Limusic est fourni sans garantie. Vous pouvez le partager et le modifier sous licence GNU General Public License v3.</string>
+    <string name="credit_license">Vibratunes est fourni sans garantie. Vous pouvez le partager et le modifier sous licence GNU General Public License v3.</string>
     <string name="view_license">Voir la licence</string>
     <string name="ltd_alone_hint">Aucun autre participant pour l'instant. Partagez le code ci-dessus pour remplir le salon.</string>
     <string name="ltd_approve">Accepter</string>
