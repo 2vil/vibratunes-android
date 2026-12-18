@@ -229,7 +229,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM song WHERE videoId = :videoId")
     fun getSongAsFlow(videoId: String): Flow<SongEntity?>
 
-    @Query("UPDATE song SET totalPlayTime = totalPlayTime + 1 WHERE videoId = :videoId")
+    @Query(
+        "UPDATE song SET totalPlayTime = (SELECT COUNT(*) FROM listens WHERE listens.videoId = :videoId) " +
+            "WHERE videoId = :videoId",
+    )
     suspend fun updateTotalPlayTime(videoId: String)
 
     @Query("UPDATE song SET totalPlayTime = 0 WHERE videoId = :videoId")
@@ -1132,12 +1135,35 @@ interface DatabaseDao {
         "INSERT INTO listens(videoId, playedAt, secs, origin) VALUES(:videoId, :playedAt, :secs, :origin) " +
             "ON CONFLICT(origin, videoId, playedAt) DO UPDATE SET secs = max(secs, excluded.secs)",
     )
-    suspend fun saveListen(
+    suspend fun insertListen(
         videoId: String,
         playedAt: Long,
         secs: Long,
         origin: String,
     )
+
+    /**
+     * `song.totalPlayTime` is the cached play count of the listening log: every counted play has
+     * one `listens` row whatever its origin (this phone's or a linked device's). Recomputing it
+     * from the log instead of incrementing a counter means synced plays rank in Most played and
+     * the playlist "plays" column too, and a relink/resend can never double count.
+     */
+    @Query(
+        "UPDATE song SET totalPlayTime = (SELECT COUNT(*) FROM listens WHERE listens.videoId = :videoId) " +
+            "WHERE videoId = :videoId",
+    )
+    suspend fun refreshPlayCount(videoId: String)
+
+    @Transaction
+    suspend fun saveListen(
+        videoId: String,
+        playedAt: Long,
+        secs: Long,
+        origin: String,
+    ) {
+        insertListen(videoId, playedAt, secs, origin)
+        refreshPlayCount(videoId)
+    }
 
     @Query(
         "UPDATE listens SET secs = max(secs, :secs) WHERE origin != '' AND videoId = :videoId AND playedAt = :playedAt",
@@ -1162,9 +1188,12 @@ interface DatabaseDao {
         if (origin.isEmpty()) return // '' is this phone's own plays.
         plays.forEach {
             if (updateReceivedListen(it.videoId, it.playedAt, it.secs) == 0) {
-                saveListen(it.videoId, it.playedAt, it.secs, origin)
+                insertListen(it.videoId, it.playedAt, it.secs, origin)
             }
         }
+        // Synced plays count like local ones: keep the cached play counts in step, or "Most
+        // played" (song.totalPlayTime) stays empty/behind after a history sync.
+        plays.map { it.videoId }.distinct().forEach { refreshPlayCount(it) }
     }
 
     /** This phone's own plays from [since] on, oldest first, with what their song rows know. */
