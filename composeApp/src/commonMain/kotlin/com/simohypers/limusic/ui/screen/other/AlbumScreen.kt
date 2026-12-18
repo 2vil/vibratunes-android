@@ -321,7 +321,7 @@ fun AlbumScreen(
                                                 title = {
                             Text(
                                 text = uiState.title,
-                                style = typo().titleMedium,
+                                style = typo().titleLarge,
                                 maxLines = 1,
                                 modifier =
                                     Modifier

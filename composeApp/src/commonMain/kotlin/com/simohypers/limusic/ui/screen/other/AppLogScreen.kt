@@ -232,7 +232,7 @@ fun AppLogScreen(
                 title = {
                     Text(
                         text = stringResource(Res.string.app_log),
-                        style = typo().titleMedium,
+                        style = typo().titleLarge,
                     )
                 },
                 navigationIcon = {

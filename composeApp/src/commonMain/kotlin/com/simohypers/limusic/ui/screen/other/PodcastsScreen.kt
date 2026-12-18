@@ -204,7 +204,7 @@ fun PodcastScreen(
                                                 title = {
                             Text(
                                 text = data.title,
-                                style = typo().titleMedium,
+                                style = typo().titleLarge,
                                 maxLines = 1,
                                 modifier =
                                     Modifier

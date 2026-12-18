@@ -340,7 +340,7 @@ fun FullscreenPlayer(
                             title = {
                                 Text(
                                     text = nowPlayingState.nowPlayingTitle,
-                                    style = typo().titleMedium,
+                                    style = typo().titleLarge,
                                     maxLines = 1,
                                     modifier =
                                         Modifier

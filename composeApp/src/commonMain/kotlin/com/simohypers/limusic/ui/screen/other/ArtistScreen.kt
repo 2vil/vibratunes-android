@@ -582,7 +582,7 @@ fun ArtistScreen(
                                                         title = {
                                 Text(
                                     text = state.data.title ?: "",
-                                    style = typo().titleMedium,
+                                    style = typo().titleLarge,
                                     maxLines = 1,
                                     modifier =
                                         Modifier

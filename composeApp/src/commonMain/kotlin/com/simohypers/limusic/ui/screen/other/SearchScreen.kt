@@ -690,11 +690,12 @@ fun SearchScreen(
                     Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(bottom = 10.dp),
+                        .padding(top = 8.dp, bottom = 10.dp),
             ) {
                 Text(
                     text = stringResource(Res.string.search),
-                    style = typo().headlineLarge.copy(fontSize = 30.sp),
+                    // Same size as the Library bar's title: one title scale for every top bar.
+                    style = typo().titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier =
                         Modifier

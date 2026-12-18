@@ -168,7 +168,7 @@ fun LoginScreen(
             title = {
                 Text(
                     text = stringResource(if (addAccount) Res.string.add_account else Res.string.sign_in),
-                    style = typo().titleMedium,
+                    style = typo().titleLarge,
                 )
             },
             navigationIcon = {

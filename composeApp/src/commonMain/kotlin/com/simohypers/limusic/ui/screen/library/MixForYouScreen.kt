@@ -200,7 +200,7 @@ fun MixForYouScreen(
                 title = {
                     Text(
                         text = stringResource(Res.string.mix_for_you),
-                        style = typo().titleMedium,
+                        style = typo().titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                 },

@@ -865,7 +865,7 @@ private fun PageScaffold(
         ) {
             TopAppBar(
                 windowInsets = TopAppBarDefaults.windowInsets.exclude(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Start)),
-                title = { Text(title, style = typo().titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, style = typo().titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     Box(Modifier.padding(horizontal = 5.dp)) {
                         RippleIconButton(LimusicIcons.ArrowBackIosNew, Modifier.size(32.dp), true, ink, onClick = onBack)

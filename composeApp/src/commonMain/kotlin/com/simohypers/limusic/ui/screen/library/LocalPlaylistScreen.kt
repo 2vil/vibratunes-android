@@ -892,7 +892,7 @@ fun LocalPlaylistScreen(
             title = {
                 Text(
                     text = uiState.title,
-                    style = typo().titleMedium,
+                    style = typo().titleLarge,
                 )
             },
             navigationIcon = {

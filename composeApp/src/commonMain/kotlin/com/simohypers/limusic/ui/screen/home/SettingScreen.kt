@@ -605,6 +605,7 @@ fun SettingScreen(
                 SettingTopBar(
                     title = pageTitle,
                     onBack = { navController.navigateUp() },
+                    showBack = section != null,
                     windowInsets = WindowInsets(0),
                     modifier =
                         Modifier.layout { measurable, constraints ->
@@ -2162,6 +2163,7 @@ fun SettingScreen(
         SettingTopBar(
             title = pageTitle,
             onBack = { navController.navigateUp() },
+            showBack = section != null,
             // The house recipe from AlbumScreen's bars, thinned: ultraThin's built-in tint stacked
             // on this page's dark ground read as a solid lid. 0.3 keeps the blur doing the work and
             // the tint only settling legibility.
@@ -2296,24 +2298,27 @@ internal fun SettingTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    showBack: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = {
             Text(
                 text = title,
-                style = typo().titleMedium,
+                style = typo().titleLarge,
             )
         },
         navigationIcon = {
-            Box(Modifier.padding(horizontal = 5.dp)) {
-                RippleIconButton(
-                    LimusicIcons.ArrowBackIosNew,
-                    Modifier.size(32.dp),
-                    true,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    onBack()
+            if (showBack) {
+                Box(Modifier.padding(horizontal = 5.dp)) {
+                    RippleIconButton(
+                        LimusicIcons.ArrowBackIosNew,
+                        Modifier.size(32.dp),
+                        true,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        onBack()
+                    }
                 }
             }
         },

@@ -108,7 +108,7 @@ fun WhatsNewScreen(
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             modifier = Modifier.padding(top = 8.dp),
-            title = { Text(stringResource(Res.string.whats_new), style = typo().titleMedium) },
+            title = { Text(stringResource(Res.string.whats_new), style = typo().titleLarge) },
             navigationIcon = {
                 Box(Modifier.padding(horizontal = 5.dp)) {
                     RippleIconButton(LimusicIcons.ArrowBackIosNew, Modifier.size(32.dp), true, tint = onSurface) {
