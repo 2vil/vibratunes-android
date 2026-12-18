@@ -2319,7 +2319,9 @@ internal fun SettingTopBar(
         },
         actions = actions,
         windowInsets = windowInsets,
-        modifier = modifier,
+        // 8dp of air under the status bar, like the home/library bars: M3's 64dp container
+        // puts this title tight against the system bar on this phone.
+        modifier = modifier.padding(top = 8.dp),
         colors =
             TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,

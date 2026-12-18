@@ -201,7 +201,7 @@ fun PodcastScreen(
                     exit = fadeOut() + slideOutVertically(),
                 ) {
                     TopAppBar(
-                        title = {
+                                                title = {
                             Text(
                                 text = data.title,
                                 style = typo().titleMedium,
@@ -222,7 +222,8 @@ fun PodcastScreen(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                        modifier = Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f)),
+                        modifier = Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f))
+                        .padding(top = 8.dp),
                     )
                 }
             }

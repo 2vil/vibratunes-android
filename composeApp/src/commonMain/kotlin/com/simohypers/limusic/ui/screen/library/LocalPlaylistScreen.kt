@@ -885,7 +885,7 @@ fun LocalPlaylistScreen(
         exit = fadeOut() + slideOutVertically(),
     ) {
         TopAppBar(
-            windowInsets =
+                        windowInsets =
                 TopAppBarDefaults.windowInsets.exclude(
                     TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Start),
                 ),
@@ -913,7 +913,8 @@ fun LocalPlaylistScreen(
                     containerColor = Color.Transparent,
                 ),
             modifier =
-                Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f)),
+                Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f))
+                    .padding(top = 8.dp),
         )
     }
 }

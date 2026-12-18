@@ -832,7 +832,7 @@ fun NowPlayingContentSpotify(
                                             .toInt()
                                     }
                             }.padding(
-                                top = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() },
+                                top = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } + 8.dp,
                             ),
                     colors =
                         TopAppBarDefaults.topAppBarColors().copy(

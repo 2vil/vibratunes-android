@@ -228,6 +228,7 @@ fun AppLogScreen(
         val wide = maxWidth >= 840.dp
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
+                modifier = Modifier.padding(top = 8.dp),
                 title = {
                     Text(
                         text = stringResource(Res.string.app_log),

@@ -349,7 +349,7 @@ private fun Toolbar(
                             backgroundColor.rgbFactor(0.3f),
                         ),
                     ),
-                ),
+                ).padding(top = 8.dp),
             navigationIcon = {
                 IconButton(
                     onClick = {

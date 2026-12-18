@@ -106,7 +106,8 @@ fun CreditScreen(
     TopAppBar(
         modifier =
             Modifier
-                .hazeBlur(HazeInput.Sources(hazeState), ultraThinBarStyle()),
+                .hazeBlur(HazeInput.Sources(hazeState), ultraThinBarStyle())
+                .padding(top = 8.dp),
         title = {
             Text(
                 text = stringResource(Res.string.app_name),

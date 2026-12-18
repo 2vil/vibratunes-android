@@ -644,8 +644,7 @@ private fun ArtistCell(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+                    )
     }
 }
 
@@ -876,7 +875,7 @@ private fun PageScaffold(
                     IconButton(onClick = chrome::openSearch) { Icon(LimusicIcons.Search, stringResource(Res.string.search), tint = ink) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                modifier = Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f)),
+                modifier = Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f)).padding(top = 8.dp),
             )
         }
         AnimatedVisibility(visible = chrome.searching, enter = SearchBarEnter, exit = SearchBarExit) {

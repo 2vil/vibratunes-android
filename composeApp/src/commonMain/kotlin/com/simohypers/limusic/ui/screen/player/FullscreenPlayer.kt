@@ -330,6 +330,7 @@ fun FullscreenPlayer(
                                             to = Color.Black.copy(alpha = 0f),
                                         ),
                                     ).padding(horizontal = 12.dp)
+                                    .padding(top = 8.dp)
                                     .fillMaxWidth(),
                             windowInsets = WindowInsets(0, 0, 0, 0),
                             colors =

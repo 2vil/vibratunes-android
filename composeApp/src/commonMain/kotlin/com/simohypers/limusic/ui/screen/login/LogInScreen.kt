@@ -163,7 +163,8 @@ fun LoginScreen(
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
-                    .hazeBlur(HazeInput.Sources(hazeState), ultraThinBarStyle()),
+                    .hazeBlur(HazeInput.Sources(hazeState), ultraThinBarStyle())
+                    .padding(top = 8.dp),
             title = {
                 Text(
                     text = stringResource(if (addAccount) Res.string.add_account else Res.string.sign_in),

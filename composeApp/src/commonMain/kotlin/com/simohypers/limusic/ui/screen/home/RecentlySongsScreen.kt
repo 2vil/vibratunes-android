@@ -171,7 +171,7 @@ fun RecentlySongsScreen(
     val historyPlaying = isPlaying && queueData?.data?.playlistId == null && queueData?.data?.playlistName == historyTitle
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(64.dp)) {
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(72.dp)) {
             Crossfade(searching, label = "historyBar") { open ->
                 if (open) {
                     CollectionSearchRow(

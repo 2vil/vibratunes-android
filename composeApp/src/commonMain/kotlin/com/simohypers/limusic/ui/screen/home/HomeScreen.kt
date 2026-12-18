@@ -688,7 +688,9 @@ fun HomeTopAppBar(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(72.dp)
+                // 80dp, not M3's 64dp: the greeting row sat tight under the status bar compared
+                // to other apps; the extra height is air above and below the 44dp avatar.
+                .height(80.dp)
                 .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

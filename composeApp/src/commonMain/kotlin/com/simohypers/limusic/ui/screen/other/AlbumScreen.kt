@@ -318,7 +318,7 @@ fun AlbumScreen(
                     exit = fadeOut() + slideOutVertically(),
                 ) {
                     TopAppBar(
-                        title = {
+                                                title = {
                             Text(
                                 text = uiState.title,
                                 style = typo().titleMedium,
@@ -352,7 +352,8 @@ fun AlbumScreen(
                                 containerColor = Color.Transparent,
                             ),
                         modifier =
-                            Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f)),
+                            Modifier.hazeBlur(HazeInput.Sources(hazeState), barBlurStyle(background, 0.55f))
+                                .padding(top = 8.dp),
                     )
                 }
                 TrackSelectionBar(

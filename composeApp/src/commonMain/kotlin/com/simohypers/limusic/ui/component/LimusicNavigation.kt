@@ -224,7 +224,8 @@ fun LimusicTabTopBar(
             modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(64.dp)
+                // 72dp, not M3's 64dp: same air under the status bar as Home's top bar.
+                .height(72.dp)
                 .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

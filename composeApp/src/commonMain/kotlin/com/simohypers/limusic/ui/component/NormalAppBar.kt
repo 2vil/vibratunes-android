@@ -2,6 +2,8 @@ package com.simohypers.limusic.ui.component
 
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,7 +31,7 @@ fun NormalAppBar(
 ) {
     TopAppBar(
         title = title,
-        modifier = modifier,
+        modifier = modifier.padding(top = 8.dp),
         navigationIcon = leftIcon ?: {},
         actions = rightIcon ?: {},
         // Every other screen in the app builds its TopAppBar with a transparent container and

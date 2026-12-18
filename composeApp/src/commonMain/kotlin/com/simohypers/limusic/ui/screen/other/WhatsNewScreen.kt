@@ -107,6 +107,7 @@ fun WhatsNewScreen(
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
+            modifier = Modifier.padding(top = 8.dp),
             title = { Text(stringResource(Res.string.whats_new), style = typo().titleMedium) },
             navigationIcon = {
                 Box(Modifier.padding(horizontal = 5.dp)) {
