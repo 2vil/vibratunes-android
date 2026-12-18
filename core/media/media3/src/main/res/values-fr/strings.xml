@@ -50,6 +50,8 @@
     <string name="download_error_storage">Le téléphone n\'a plus d\'espace de stockage</string>
     <string name="download_error_unknown">Erreur inconnue</string>
     <string name="downloads_progress">Téléchargement de %1$d sur %2$d</string>
+    <string name="download_action_pause">Mettre en pause</string>
+    <string name="download_action_resume">Reprendre</string>
     <string name="downloads_waiting_wifi">En attente du Wi-Fi</string>
     <string name="downloads_waiting_network">En attente d\'une connexion</string>
     <string name="widget_name">En cours de lecture</string>

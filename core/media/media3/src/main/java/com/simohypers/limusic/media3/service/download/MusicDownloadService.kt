@@ -42,12 +42,34 @@ internal class MusicDownloadService :
         val total = queue.done + queue.failed + queue.remaining
         val percent = (queue.progress * 100).toInt()
         val current = downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }?.let { Util.fromUtf8Bytes(it.request.data) }
+        val toggle =
+            if (queue.paused) {
+                NotificationCompat.Action(
+                    android.R.drawable.ic_media_play,
+                    getString(R.string.download_action_resume),
+                    DownloadService.buildResumeDownloadsIntent(this, MusicDownloadService::class.java, false)
+                        .toPending(),
+                )
+            } else {
+                NotificationCompat.Action(
+                    android.R.drawable.ic_media_pause,
+                    getString(R.string.download_action_pause),
+                    DownloadService.buildPauseDownloadsIntent(this, MusicDownloadService::class.java, false)
+                        .toPending(),
+                )
+            }
         return NotificationCompat
             .Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.mono)
-            .setContentTitle(getString(R.string.downloads_progress, queue.done, total) + " · $percent%")
-            .setContentText(
+            .setContentTitle(
+                if (queue.paused) {
+                    getString(R.string.downloads_paused_title)
+                } else {
+                    getString(R.string.downloads_progress, queue.done, total) + " · $percent%"
+                },
+            ).setContentText(
                 when {
+                    queue.paused -> getString(R.string.downloads_progress, queue.done, total) + " · $percent%"
                     queue.waitingForWifi -> getString(R.string.downloads_waiting_wifi)
                     queue.offline -> getString(R.string.downloads_waiting_network)
                     else -> current
@@ -59,8 +81,17 @@ internal class MusicDownloadService :
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openDownloads())
+            .addAction(toggle)
             .build()
     }
+
+    private fun Intent.toPending(): PendingIntent =
+        PendingIntent.getService(
+            this@MusicDownloadService,
+            action.hashCode(),
+            this,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     companion object {
         const val CHANNEL_ID = "download"
