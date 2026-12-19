@@ -2,6 +2,7 @@ package com.simohypers.limusic.data.listentogether
 
 import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.domain.data.entities.SearchHistory
+import com.simohypers.limusic.domain.data.entities.DownloadState
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.listentogether.DeviceLinkSession
@@ -107,6 +108,7 @@ internal class LinkSync(
             // Hello online devices so both directions exchange anything logged while one was
             // closed (a pending download catches up here or there right away).
             online().forEach { runCatching { hello(it, reply = true) } }
+            retryPendingDownloads()
         }
     }
 
@@ -211,6 +213,7 @@ internal class LinkSync(
                 }
             }
         }
+        scope.launch { retryPendingDownloads() }
         // A new play of ours was counted: the one before it is final now, so both go out.
         scope.launch { local.ownListenCount().distinctUntilChanged().drop(1).collect { pushPlays() } }
         scope.launch {
@@ -302,6 +305,7 @@ internal class LinkSync(
                 // Mirror downloads (both toggles on): send our log from the cursor the other
                 // device says it last received, so a closed device catches up on opening.
                 if (mirrorNow() && a.bool("downloads")) sendDownloads(from, a.long("downloads_since"))
+                if (mirrorNow() && a.bool("downloads")) retryPendingDownloads()
             }
             "sync_pull" -> if (sharing && heard.value[from]?.history == true) sendPlays(from, a.long("plays_since"))
             "sync_plays" -> if (sharing) receivePlays(from, a)
@@ -361,9 +365,87 @@ internal class LinkSync(
     /** Download mirror: queue the sender's songs on this phone when mirror is on here too. */
     private suspend fun receiveDownloads(from: String, a: JsonObject) {
         val songs = (a["songs"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toDownloadSong() }
-        if (songs.isNotEmpty()) download(songs)
+        if (songs.isNotEmpty()) {
+            // Persist before queueing and before the cursor advances below: the sender sends each
+            // event once, so a song that fails here (VPN off, app killed) would never come again
+            // unless we keep it ourselves (see retryPendingDownloads).
+            addMirrorPending(songs)
+            download(songs)
+        }
         val seq = a.long("seq")
         if (seq > 0) update(from) { it.copy(downloadsSince = maxOf(it.downloadsSince, seq)) }
+    }
+
+    private fun parseMirrorPending(raw: String?): List<JsonObject> =
+        raw
+            ?.let { runCatching { json.parseToJsonElement(it) as? JsonArray }.getOrNull() }
+            ?.mapNotNull { it as? JsonObject }
+            .orEmpty()
+
+    /** Remember mirrored songs until they are downloaded here, deduped by video id. */
+    private suspend fun addMirrorPending(songs: List<SongEntity>) {
+        val wires = songs.distinctBy { it.videoId }.mapNotNull { runCatching { it.toDownloadWire() }.getOrNull() }
+        if (wires.isEmpty()) return
+        mirrorLock.withLock {
+            val existing = parseMirrorPending(dataStore.getString(KEY_MIRROR_PENDING).first())
+            val known = existing.mapNotNull { (it["song"] as? JsonObject)?.str("id") }.toSet()
+            val fresh = wires.filter { it.str("id") !in known }
+            if (fresh.isEmpty()) return@withLock
+            val rows =
+                (existing +
+                    fresh.map { wire ->
+                        buildJsonObject {
+                            put("song", wire)
+                            put("attempts", 0)
+                        }
+                    })
+                    .takeLast(MIRROR_PENDING_MAX)
+            dataStore.putString(KEY_MIRROR_PENDING, JsonArray(rows).toString())
+        }
+    }
+
+    /**
+     * Retry mirrored downloads that never landed: drop the downloaded and the exhausted ones,
+     * re-queue the rest that are not already in flight. Runs at start, on a peer's hello and when
+     * mirror is switched on, so a failure while the VPN was off is picked up again once the
+     * network (or just the app) is back, instead of being lost with the advanced cursor.
+     */
+    private suspend fun retryPendingDownloads() {
+        if (!mirrorNow()) return
+        val retry =
+            mirrorLock.withLock {
+                val pending = parseMirrorPending(dataStore.getString(KEY_MIRROR_PENDING).first())
+                if (pending.isEmpty()) return@withLock emptyList()
+                val keep = mutableListOf<JsonObject>()
+                val again = mutableListOf<SongEntity>()
+                for (entry in pending) {
+                    val wire = entry["song"] as? JsonObject ?: continue
+                    val song = wire.toDownloadSong() ?: continue
+                    val attempts = entry.long("attempts")
+                    val state = local.getSong(song.videoId)?.downloadState
+                    when {
+                        state == DownloadState.STATE_DOWNLOADED -> Unit // landed: drop
+                        attempts >= MIRROR_PENDING_MAX_ATTEMPTS ->
+                            Logger.w(TAG, "dropping mirror download ${song.videoId} after $attempts failed attempts")
+                        state == DownloadState.STATE_DOWNLOADING || state == DownloadState.STATE_PREPARING ->
+                            keep += entry // in flight: leave it for a later pass
+                        else -> {
+                            keep +=
+                                buildJsonObject {
+                                    put("song", wire)
+                                    put("attempts", attempts + 1)
+                                }
+                            again += song
+                        }
+                    }
+                }
+                dataStore.putString(KEY_MIRROR_PENDING, JsonArray(keep).toString())
+                again
+            }
+        if (retry.isNotEmpty()) {
+            Logger.i(TAG, "retrying ${retry.size} pending mirror download(s)")
+            download(retry)
+        }
     }
 
     // ---- Searches ----
@@ -470,10 +552,13 @@ internal class LinkSync(
         const val KEY_MATCH_THEME = "link_match_theme"
         private const val KEY_THEME_AT = "appearance_at"
         private const val KEY_MIRROR_DOWNLOADS = "mirror_downloads"
+        private const val KEY_MIRROR_PENDING = "mirror_download_pending"
         private const val KEY_MIRROR_LOG = "mirror_download_log"
         private const val KEY_MIRROR_SEQ = "mirror_download_seq"
         private const val MIRROR_PAGE = 100
         private const val MIRROR_LOG_MAX = 500
+        private const val MIRROR_PENDING_MAX = 500
+        private const val MIRROR_PENDING_MAX_ATTEMPTS = 10L
 
         /** Appearance.KEY in the app module. */
         private const val KEY_APPEARANCE = "appearance"
