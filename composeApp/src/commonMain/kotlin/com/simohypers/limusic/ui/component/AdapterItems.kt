@@ -613,6 +613,7 @@ fun HomeItemContentPlaylist(
                 when (data) {
                     is Content -> ai.card(data)
                     is AlbumsResult -> ai.song(data.artists)
+                    is AlbumEntity -> ai.song(data.artistName.orEmpty().mapIndexed { i, name -> Artist(data.artistId?.getOrNull(i), name) })
                     else -> Ai.Clean
                 } != Ai.Clean
             Row(textWidth, verticalAlignment = Alignment.CenterVertically) {

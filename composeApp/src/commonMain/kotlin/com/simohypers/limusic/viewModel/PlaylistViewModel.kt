@@ -241,13 +241,14 @@ class PlaylistViewModel(
     private val _showAi = MutableStateFlow(false)
 
     /**
-     * Whether songs from AI artists fold away here: someone else's or YouTube's playlist, not Liked
-     * Music, while the filter is on and Show wasn't tapped on this visit.
+     * Whether songs from AI artists fold away here: someone else's or YouTube's playlist as YouTube
+     * sends it (the offline copy doesn't say whose it is), not Liked Music, while the filter is on
+     * and Show wasn't tapped on this visit.
      */
     val foldsAi: StateFlow<Boolean> =
         combine(uiState, _showAi, AiFilter.list) { ui, shown, ai ->
             val data = ui.data
-            data != null && !shown && !data.owned && data.id.removePrefix("VL") != "LM" && ai?.isEmpty() == false
+            data != null && !shown && listFromYouTube && !data.owned && data.id.removePrefix("VL") != "LM" && ai?.isEmpty() == false
         }.stateIn(viewModelScope, Eagerly, false)
 
     fun showAi() {
@@ -526,6 +527,8 @@ class PlaylistViewModel(
                     )
                     // Before Success, so nothing waiting on it reads the track list half-built.
                     _tracksListState.value = ListState.LOADING
+                    // Before Success too: the AI fold reads it, and a copy on this phone never folds.
+                    listFromYouTube = false
                     _uiState.value =
                         Success(
                             data =
@@ -544,7 +547,6 @@ class PlaylistViewModel(
                                     year = playlistEntity.year ?: now().year.toString(),
                                 ),
                         )
-                    listFromYouTube = false
                     playlistEntity.tracks?.let {
                         songRepository
                             .getSongsByListVideoId(it)

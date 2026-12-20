@@ -224,7 +224,8 @@ fun PlaylistScreen(
             }
         }
 
-    LaunchedEffect(key1 = shouldStartPaginate.value) {
+    // Also on each page landing: one the AI fold emptied adds no rows, and the trigger stays true.
+    LaunchedEffect(shouldStartPaginate.value, tracksListState) {
         Logger.d(tag, "shouldStartPaginate: ${shouldStartPaginate.value}")
         Logger.d(tag, "tracksListState: $tracksListState")
         Logger.d(tag, "Continuation: $continuation")

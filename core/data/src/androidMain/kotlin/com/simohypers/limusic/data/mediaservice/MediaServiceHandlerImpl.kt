@@ -1458,10 +1458,14 @@ internal class MediaServiceHandlerImpl(
         // hear should be heard.
         val playing = q.items.getOrNull(q.current) ?: return
         if (!blocks.blocks(playing) || player.playbackState == PlayerConstants.STATE_IDLE) return
+        // Silent first: on the last song next() waits for autoplay's radio page.
+        val wasPlaying = player.playWhenReady
+        player.playWhenReady = false
         next()
         // Nothing to move on to (the last song with autoplay off, or repeat wrapped onto a blocked
-        // one): stop rather than keep playing what was just blocked.
-        q.items.getOrNull(q.current)?.takeIf { blocks.blocks(it) }?.let { player.playWhenReady = false }
+        // one): stay stopped rather than play what was just blocked.
+        val now = q.items.getOrNull(q.current)
+        player.playWhenReady = wasPlaying && now != null && now !== playing && !blocks.blocks(now)
     }
 
     override suspend fun playNext(
