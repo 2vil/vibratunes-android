@@ -1,5 +1,6 @@
 package com.simohypers.limusic.ui.screen.other
 
+import androidx.compose.material3.TextButton
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,18 @@ import com.simohypers.limusic.ui.component.RoundIconButton
 import com.simohypers.limusic.ui.component.TitleRow
 import limusic.composeapp.generated.resources.radio
 import limusic.composeapp.generated.resources.block_artist
+import limusic.composeapp.generated.resources.ai_mark
+import limusic.composeapp.generated.resources.ai_banner
+import limusic.composeapp.generated.resources.ai_banner_own
+import limusic.composeapp.generated.resources.ai_not_ai
+import limusic.composeapp.generated.resources.ai_report
+import limusic.composeapp.generated.resources.ai_report_to_aislist
+import com.simohypers.limusic.domain.utils.Ai
+import com.simohypers.limusic.domain.utils.AiList
+import com.simohypers.limusic.ui.component.AiBadge
+import com.simohypers.limusic.ui.component.AiLinks
+import com.simohypers.limusic.ui.component.aiFilter
+import com.simohypers.limusic.ui.icon.SmartToy
 import limusic.composeapp.generated.resources.more
 import limusic.composeapp.generated.resources.shuffle
 import androidx.compose.animation.AnimatedVisibility
@@ -183,6 +196,7 @@ fun ArtistScreen(
     // keyed on a url it would not reset between two artists whose videos are both absent.
     var showHeaderVideo by rememberSaveable(channelId) { mutableStateOf(true) }
     var pageMenu by remember { mutableStateOf(false) }
+    val ai = aiFilter()
     val shareTitle = stringResource(Res.string.share)
     val artistLogo by viewModel.artistLogo.collectAsStateWithLifecycle()
 
@@ -569,6 +583,9 @@ fun ArtistScreen(
                                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                                     )
                                 }
+                                state.data.title?.takeIf { it.isNotBlank() && ai.artist(channelId, it) != Ai.Clean }?.let { name ->
+                                    AiArtistBanner(ai, channelId, name, onNotAi = { viewModel.allowAi(channelId, name) })
+                                }
                             }
                         }
                         item(contentType = "sections") {
@@ -642,6 +659,11 @@ fun ArtistScreen(
                 // Desktop's artist ⋮: what the pill has no room for.
                 if (pageMenu) {
                     MenuSheet(onDismiss = { pageMenu = false }) { run ->
+                        if (ai.on && ai.artist(channelId, state.data.title) == Ai.Clean) {
+                            ActionButton(icon = LimusicIcons.SmartToy, text = Res.string.ai_mark) {
+                                run { viewModel.markAi(channelId, state.data.title.orEmpty()) }
+                            }
+                        }
                         ActionButton(icon = LimusicIcons.Block, text = Res.string.block_artist) {
                             run { viewModel.blockArtist(channelId, state.data.title.orEmpty()) }
                         }
@@ -1060,3 +1082,48 @@ private fun LikedSongsSection(
         }
     }
 }
+
+/**
+ * Desktop's AI banner on an artist the filter names: Not AI, and where a wrong listing is reported
+ * (AiSList's removal form for a listed channel, SoundProof for a name). For the listener's own mark,
+ * AiSList's form for a channel it missed: the phone's toasts carry no button to offer it there.
+ */
+@Composable
+private fun AiArtistBanner(
+    ai: AiList,
+    channelId: String,
+    name: String,
+    onNotAi: () -> Unit,
+) {
+    val own = ai.marks(channelId, name)
+    val report =
+        when {
+            own -> AiLinks.AISLIST_REPORT to Res.string.ai_report_to_aislist
+            ai.artist(channelId, "") != Ai.Clean -> AiLinks.AISLIST_REMOVE to Res.string.ai_report
+            else -> AiLinks.SOUNDPROOF_ISSUES to Res.string.ai_report
+        }
+    val uriHandler = LocalUriHandler.current
+    Column(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            .fillMaxWidth()
+            .clip(rounded(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp, end = 4.dp, top = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            AiBadge(Modifier.padding(top = 2.dp, end = 8.dp))
+            Text(
+                stringResource(if (own) Res.string.ai_banner_own else Res.string.ai_banner),
+                style = typo().bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = { uriHandler.openUri(report.first) }) { Text(stringResource(report.second)) }
+            TextButton(onClick = onNotAi) { Text(stringResource(Res.string.ai_not_ai)) }
+        }
+    }
+}
+

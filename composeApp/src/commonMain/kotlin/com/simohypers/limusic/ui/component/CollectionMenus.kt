@@ -1,5 +1,6 @@
 package com.simohypers.limusic.ui.component
 
+import com.simohypers.limusic.domain.utils.Ai
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -337,6 +338,7 @@ fun ArtistMenu(
     // Also retries one that failed last time: the view model outlives the menu.
     LaunchedEffect(Unit) { if (viewModel.artistScreenState.value !is ArtistScreenState.Success) viewModel.browseArtist(channelId) }
     val loaded = state is ArtistScreenState.Success
+    val ai = aiFilter()
     ArtistBottomSheet(
         onDismiss = onClose,
         followed = followed,
@@ -344,6 +346,10 @@ fun ArtistMenu(
         onFollow = { viewModel.updateFollowed(if (followed) 0 else 1, channelId) }.takeIf { loaded },
         shareLink = "https://music.youtube.com/channel/$channelId",
         onBlock = state.data.title?.takeIf { loaded && it.isNotBlank() }?.let { name -> { viewModel.blockArtist(channelId, name) } },
+        onMarkAi =
+            state.data.title
+                ?.takeIf { loaded && it.isNotBlank() && ai.on && ai.artist(channelId, it) == Ai.Clean }
+                ?.let { name -> { viewModel.markAi(channelId, name) } },
     )
 }
 

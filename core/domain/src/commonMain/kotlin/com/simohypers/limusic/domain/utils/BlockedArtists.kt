@@ -43,16 +43,18 @@ private fun norm(s: String) = s.trim().lowercase()
  */
 class BlockList(
     entries: List<BlockedArtist>,
+    /** At a fetch, what the AI filter hides goes with the blocks ([pickFilter]); a queue purge leaves it out. */
+    private val ai: AiList = AiList.EMPTY,
 ) {
     private val ids = entries.mapNotNullTo(HashSet()) { it.id?.takeIf(String::isNotEmpty) }
     private val names = entries.mapNotNullTo(HashSet()) { norm(it.name).takeIf(String::isNotEmpty) }
 
-    fun isEmpty() = ids.isEmpty() && names.isEmpty()
+    fun isEmpty() = ids.isEmpty() && names.isEmpty() && ai.isEmpty()
 
     fun blocksArtist(
         id: String?,
         name: String?,
-    ) = (id != null && id in ids) || (name != null && norm(name) in names)
+    ) = (id != null && id in ids) || (name != null && norm(name) in names) || ai.artist(id, name) == Ai.Hide
 
     /**
      * Any credited artist. shortcut: an unlinked collab byline ("Foo & Bar" as one entry) only
@@ -68,8 +70,7 @@ class BlockList(
      * description is never read: on album and playlist cards it is a composed line.
      */
     fun blocks(card: Content): Boolean {
-        val artistCard = card.videoId.isNullOrEmpty() && card.playlistId == null && card.browseId?.startsWith("UC") == true
-        return (artistCard && blocksArtist(card.browseId, card.title)) || blocks(card.artists)
+        return (card.isArtistCard() && blocksArtist(card.browseId, card.title)) || blocks(card.artists)
     }
 }
 
@@ -127,6 +128,9 @@ private fun decodeBlocked(raw: String?): List<BlockedArtist> =
 fun DataStoreManager.blockedArtists(): Flow<List<BlockedArtist>> = getString(BLOCKED_ARTISTS_KEY).map(::decodeBlocked)
 
 suspend fun DataStoreManager.blockList(): BlockList = BlockList(blockedArtists().first())
+
+/** What Limusic's picks leave out: blocked artists, and what the AI filter hides while it is on. */
+suspend fun DataStoreManager.pickFilter(): BlockList = BlockList(blockedArtists().first(), AiFilter.current())
 
 /** Read, change and write under one lock, so two quick blocks don't drop one. False when nothing changed. */
 private suspend fun DataStoreManager.editBlocked(change: (List<BlockedArtist>) -> List<BlockedArtist>): Boolean =
