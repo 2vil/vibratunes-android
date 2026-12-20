@@ -21,7 +21,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.produceState
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
+import com.simohypers.limusic.ui.icon.Block
 import limusic.composeapp.generated.resources.go_to_artist
+import limusic.composeapp.generated.resources.block_artist
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -829,6 +831,14 @@ private fun NowPlayingBottomSheetContent(
                                     ArtistPickRow(a.name, photos[a.id]) { a.id?.let(goToArtist) }
                                 }
                             }
+                        }
+                    }
+                    // Desktop's: blocks the first credited artist, linked or not (an unlinked byline is
+                    // what this exists for).
+                    song.listArtists.firstOrNull()?.takeIf { it.name.isNotBlank() }?.let { first ->
+                        ActionButton(icon = LimusicIcons.Block, text = Res.string.block_artist, subtitle = first.name) {
+                            viewModel.blockArtist(first.id, first.name)
+                            hideModalBottomSheet()
                         }
                     }
                     // A track can carry an album id with no title (its row links an album but never
@@ -2027,7 +2037,7 @@ fun LocalPlaylistBottomSheet(
 }
 
 /**
- * An artist card's menu, desktop's card rows that Android has: radio, follow, share. A null action
+ * An artist card's menu, desktop's card rows that Android has: radio, follow, share, block. A null action
  * greys its row out, so the sheet keeps its size while the artist loads.
  */
 @Composable
@@ -2037,6 +2047,7 @@ fun ArtistBottomSheet(
     onStartRadio: (() -> Unit)?,
     onFollow: (() -> Unit)?,
     shareLink: String,
+    onBlock: (() -> Unit)? = null,
 ) {
     MenuSheet(onDismiss) { run ->
         ActionButton(icon = LimusicIcons.Sensors, text = Res.string.start_radio, enable = onStartRadio != null) {
@@ -2049,6 +2060,7 @@ fun ArtistBottomSheet(
         ) { onFollow?.let(run) }
         val shareTitle = stringResource(Res.string.share)
         ActionButton(icon = LimusicIcons.Share, text = Res.string.share) { shareUrl(shareTitle, shareLink) }
+        ActionButton(icon = LimusicIcons.Block, text = Res.string.block_artist, enable = onBlock != null) { onBlock?.let(run) }
     }
 }
 
