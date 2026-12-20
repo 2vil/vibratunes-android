@@ -5,6 +5,8 @@ import com.simohypers.limusic.common.SELECTED_LANGUAGE
 import com.simohypers.limusic.common.SUPPORTED_LANGUAGE
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.utils.BlockList
+import com.simohypers.limusic.domain.utils.AiFilter
+import kotlinx.coroutines.flow.filterNotNull
 import com.simohypers.limusic.domain.utils.blockedArtists
 import com.simohypers.limusic.domain.utils.withoutBlockedCards
 import com.simohypers.limusic.domain.data.model.home.HomeItem
@@ -108,9 +110,12 @@ class HomeViewModel(
 
     init {
         homeJob = Job()
-        // A block from a menu on Home takes the artist off the shelves on screen too, no refetch.
+        // A block or Mark as AI from a menu on Home (or the AI lists arriving) takes the artist off
+        // the shelves on screen too, no refetch.
         viewModelScope.launch {
-            dataStoreManager.blockedArtists().distinctUntilChanged().drop(1).collect { list -> _homeItemList.update { it.withoutBlockedCards(BlockList(list)) } }
+            combine(dataStoreManager.blockedArtists().distinctUntilChanged(), AiFilter.list.filterNotNull(), ::BlockList)
+                .drop(1)
+                .collect { blocks -> _homeItemList.update { it.withoutBlockedCards(blocks) } }
         }
         // One trigger for everything that changes what Home shows: region, language, the YouTube
         // session and the mood chip. Four collectors used to start a full reload each at launch.

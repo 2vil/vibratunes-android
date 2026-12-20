@@ -75,7 +75,7 @@ import com.simohypers.limusic.domain.mediaservice.queue.suggestionAnchor
 import com.simohypers.limusic.domain.mediaservice.handler.ShuffleMode
 import com.simohypers.limusic.domain.utils.BlockList
 import com.simohypers.limusic.domain.utils.Resource
-import com.simohypers.limusic.domain.utils.blockList
+import com.simohypers.limusic.domain.utils.pickFilter
 import com.simohypers.limusic.domain.utils.isRadioQueueId
 import com.simohypers.limusic.domain.mediaservice.handler.SimpleMediaState
 import com.simohypers.limusic.domain.mediaservice.handler.SleepTimerState
@@ -1287,11 +1287,11 @@ internal class MediaServiceHandlerImpl(
         extending = true
         try {
             val added = absorbRadio(gen, last.videoId, seed)
-            // A radio window can come back all blocked (or nothing but the anchor), and the same seed
+            // A radio window can come back all blocked or AI (or nothing but the anchor), and the same seed
             // from the same anchor answers the same page, so once: the last song's own radio. Only for
-            // a listener who blocked anyone, never past a bot check, never for a queue that moved on.
+            // a listener who blocked anyone or hides AI, never past a bot check, never for a queue that moved on.
             if (added > 0 || seed == own || generation != gen || !autoplayOn()) return added
-            if (PlaybackRefusals.blocked.value != null || dataStoreManager.blockList().isEmpty()) return 0
+            if (PlaybackRefusals.blocked.value != null || dataStoreManager.pickFilter().isEmpty()) return 0
             return absorbRadio(gen, last.videoId, own)
         } finally {
             extending = false
@@ -1458,10 +1458,14 @@ internal class MediaServiceHandlerImpl(
         // hear should be heard.
         val playing = q.items.getOrNull(q.current) ?: return
         if (!blocks.blocks(playing) || player.playbackState == PlayerConstants.STATE_IDLE) return
+        // Silent first: on the last song next() waits for autoplay's radio page.
+        val wasPlaying = player.playWhenReady
+        player.playWhenReady = false
         next()
         // Nothing to move on to (the last song with autoplay off, or repeat wrapped onto a blocked
-        // one): stop rather than keep playing what was just blocked.
-        q.items.getOrNull(q.current)?.takeIf { blocks.blocks(it) }?.let { player.playWhenReady = false }
+        // one): stay stopped rather than play what was just blocked.
+        val now = q.items.getOrNull(q.current)
+        player.playWhenReady = wasPlaying && now != null && now !== playing && !blocks.blocks(now)
     }
 
     override suspend fun playNext(

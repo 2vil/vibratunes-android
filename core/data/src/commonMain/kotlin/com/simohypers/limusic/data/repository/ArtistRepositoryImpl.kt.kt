@@ -9,7 +9,7 @@ import com.simohypers.limusic.domain.data.model.browse.artist.ArtistBrowse
 import com.simohypers.limusic.domain.repository.ArtistRepository
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.utils.Resource
-import com.simohypers.limusic.domain.utils.blockList
+import com.simohypers.limusic.domain.utils.pickFilter
 import com.simohypers.limusic.kotlinytmusicscraper.YouTube
 import com.simohypers.limusic.logger.Logger
 import kotlinx.coroutines.Dispatchers
@@ -161,7 +161,7 @@ internal class ArtistRepositoryImpl(
                     .onSuccess { result ->
                         // Only "Fans might also like" is Limusic's pick here; the artist's own songs,
                         // albums and videos stay, and so does a blocked artist's own page.
-                        val blocks = dataStoreManager.blockList()
+                        val blocks = dataStoreManager.pickFilter()
                         val page = parseArtistData(result)
                         val related = page.related?.let { r -> r.copy(results = r.results.filterNot { blocks.blocksArtist(it.browseId, it.title) }) }
                         emit(Resource.Success<ArtistBrowse>(page.copy(related = related)))
